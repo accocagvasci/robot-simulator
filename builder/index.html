@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
+<meta name="color-scheme" content="only light" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SPIKE Prime builder</title>
 <style>
@@ -10,7 +11,7 @@
      PICTURE: the robot itself, large, in the 3D build area.
      COLOUR and TYPE: SPIKE yellow for actions, white trays, slate text; Inter.
      LAYOUT: three columns on laptops; bin + stage stacked on narrow screens. */
-  :root{color-scheme:light;--bg:#f4f2ec;--tray:#fff;--ink:#1d232b;--muted:#5f6977;--line:#e2ddd0;--yel:#FAC80A;--pink:#e0245e;--green:#2fbf71}
+  :root{color-scheme:only light;--bg:#f4f2ec;--tray:#fff;--ink:#1d232b;--muted:#5f6977;--line:#e2ddd0;--yel:#FAC80A;--pink:#e0245e;--green:#2fbf71}
   *{box-sizing:border-box;min-width:0}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,"Segoe UI",system-ui,Arial,sans-serif}
   #app{display:grid;grid-template-columns:280px minmax(0,1fr) 290px;grid-template-rows:auto minmax(0,1fr) auto;height:100vh}
@@ -25,6 +26,10 @@
   label.sw{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:600}
   aside{background:var(--tray);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
   .binhead{padding:10px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
+  /* form fields: always black text on white, whatever the Windows/browser theme */
+  input,select,option,optgroup,textarea{color:#000;background-color:#fff;-webkit-text-fill-color:#000}
+  input::placeholder{color:#6b7280;-webkit-text-fill-color:#6b7280;opacity:1}
+  select option:checked{background:#FAC80A;color:#000}
   .binhead select,.binhead input{font:inherit;font-size:15px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:#fff;width:100%}
   #bin{overflow:auto;padding:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;gap:8px;align-content:start;flex:1;min-height:0}
   .pc{position:relative;display:flex;flex-direction:column;padding:6px;text-align:left;min-height:0}
