@@ -1,7 +1,7 @@
-# SPIKE Prime Simulator (work in progress)
+# Robot Simulator for LEGO® Education SPIKE™ Prime (work in progress)
 
 > **Live site:** https://accocagvasci.github.io/spike-prime-simulator/ — or download
-> `dist/SPIKE-Prime-Simulator.html` and open it by double-click (works offline).
+> `dist/Robot-Simulator.html` and open it by double-click (works offline).
 
 
 A browser simulator where students choose parts from **one LEGO Education SPIKE Prime set (45678)**, build their robot, code it with SPIKE word blocks or Python, and test it in missions before building it for real. The Expansion Set (45681) will be an optional switch for when kits are available.
@@ -118,7 +118,7 @@ and follows the whole loop (mean 2.6 cm from the line); Wall Explorer stops 9.5 
 - `index.html` is the welcome page: title, the four steps (Build → Plug in → Code & test → Build it for
   real), mouse tips, how to save work for Compass, and buttons to follow a model, build your own, or code.
   Builder and coding pages have a ⌂ Home button.
-- **Offline single file**: `dist/SPIKE-Prime-Simulator.html` (~17 MB) holds the welcome page, builder,
+- **Offline single file**: `dist/Robot-Simulator.html` (~17 MB) holds the welcome page, builder,
   coding page, every part, the robot models and the editor images; it opens by double-click in Edge or
   Chrome with no server. Rebuild with `python3 tools/build_single.py [--author "…"]` after changing the
   bundles. Linked from the welcome page.
@@ -137,3 +137,11 @@ and follows the whole loop (mean 2.6 cm from the line); Wall Explorer stops 9.5 
 - The physics and mission stages are planned to build on [GEARS](https://github.com/QuirkyCort/gears) by Cort Wee (GPL-3.0), like the Robot Lab.
 
 LEGO®, SPIKE™ and the LEGO Education logo are trademarks of the LEGO Group, which does not sponsor, authorise or endorse this project.
+
+## Licences and trademarks
+
+See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the parts library (CC BY), the connection data
+(CC BY-SA 4.0 — shared on the same terms), Blockly (Apache 2.0) and three.js / three-mesh-bvh (MIT).
+LEGO®, the LEGO logo, SPIKE™ and the SPIKE logo are trademarks of the LEGO Group, which does not
+sponsor, authorize or endorse this site. The simulator's own code and robot designs are not yet
+licensed for reuse; please ask before copying them.

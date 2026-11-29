@@ -1,4 +1,4 @@
-"""Build dist/SPIKE-Prime-Simulator.html: the builder and the coding page in ONE file that opens by
+"""Build dist/Robot-Simulator.html: the builder and the coding page in ONE file that opens by
 double-click (no web server, works offline). Every part model, the robot models, the thumbnails and the
 block-editor images are packed inside; the pages read them through a small fetch() shim.
 
@@ -73,7 +73,7 @@ out = f"""<!DOCTYPE html>
 <meta charset="UTF-8" />
 <meta name="color-scheme" content="only light" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>SPIKE Prime simulator</title>
+<title>Robot Simulator for LEGO® Education SPIKE™ Prime</title>
 <style>
   html,body{{margin:0;height:100%;background:#f4f2ec;font:16px "Segoe UI",system-ui,Arial,sans-serif;color:#1d232b}}
   iframe{{position:fixed;inset:0;width:100%;height:100%;border:0;display:none;background:#f4f2ec}}
@@ -81,7 +81,7 @@ out = f"""<!DOCTYPE html>
 </style>
 </head>
 <body>
-<div id="boot"><div><b>SPIKE Prime simulator</b><br><span style="color:#5f6977">Loading… (this one file holds every part, so it takes a few seconds)</span></div></div>
+<div id="boot"><div><b>Robot Simulator</b><br><span style="color:#5f6977">Loading… (this one file holds every part, so it takes a few seconds)</span></div></div>
 <script type="application/json" id="spike-files">{data}</script>
 <script type="application/json" id="spike-media">{media_json}</script>
 <script type="text/plain" id="page-builder">{b64["builder"]}</script>
@@ -104,13 +104,13 @@ out = f"""<!DOCTYPE html>
     if ((name === "code" || open) && frames[name]) {{ frames[name].remove(); delete frames[name]; }}
     if (!frames[name]) {{
       var f = document.createElement("iframe");
-      f.title = name === "code" ? "SPIKE Prime code" : "SPIKE Prime builder";
+      f.title = {{ home: "Robot Simulator", builder: "Robot Builder", code: "Robot Code" }}[name];
       var extra = (robot ? "window.SPIKE_ROBOT = " + JSON.stringify(robot) + ";" : "") + (open ? "window.SPIKE_OPEN = " + JSON.stringify(open) + ";" : "");
       f.srcdoc = PAGES[name].replace("<!--SPIKE_ROBOT-->", extra ? "<script>" + extra + "<\\/script>" : "");
       document.body.appendChild(f); frames[name] = f;
     }}
     frames[name].style.display = "block";
-    document.title = {{ home: "SPIKE Prime simulator", builder: "SPIKE Prime builder", code: "SPIKE Prime code" }}[name];
+    document.title = {{ home: "Robot Simulator", builder: "Robot Builder · Robot Simulator", code: "Robot Code · Robot Simulator" }}[name];
     document.getElementById("boot").style.display = "none";
   }};
   SPIKE_GO("home");
@@ -119,5 +119,5 @@ out = f"""<!DOCTYPE html>
 </html>
 """
 dist = root / "dist"; dist.mkdir(exist_ok=True)
-(dist / "SPIKE-Prime-Simulator.html").write_text(out, encoding="utf-8")
-print("wrote", dist / "SPIKE-Prime-Simulator.html", f"{len(out.encode()) / 1e6:.1f} MB", "author:", repr(author))
+(dist / "Robot-Simulator.html").write_text(out, encoding="utf-8")
+print("wrote", dist / "Robot-Simulator.html", f"{len(out.encode()) / 1e6:.1f} MB", "author:", repr(author))
