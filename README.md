@@ -1,0 +1,46 @@
+# SPIKE Prime Simulator (work in progress)
+
+A browser simulator where students choose parts from **one LEGO Education SPIKE Prime set (45678)**, build their robot, code it with SPIKE word blocks or Python, and test it in missions before building it for real. The Expansion Set (45681) will be an optional switch for when kits are available.
+
+Static site: no logins. Progress is saved as files that students upload to Compass.
+
+## Status
+
+| Stage | What | Status |
+|---|---|---|
+| 1a | Parts library: every part in set 45678 as an accurate 3D model, with its real connection points | ✅ [`parts/`](parts/) |
+| 1b | Builder: snap parts together, plug motors and sensors into ports A–F, kit quantity limits | next |
+| 1c | Coding: SPIKE word blocks + SPIKE Python (core set first) | planned |
+| 1d | First missions: movement, distance sensor, line following | planned |
+| 2 | Full block set and Python API, all sensors, build-instruction export | planned |
+| 3 | Final mission: 3D game world with race track, climbs, tunnels, lifting, following | planned |
+| Later | Teacher dashboard | future |
+
+## Folders
+
+- `parts/` — the parts library page (open `parts/index.html` through a web server, e.g. GitHub Pages).
+  - `parts.json` — every part type in the set: quantity, colour, BrickLink and LDraw numbers, size, gear teeth and connection points (pin holes, axle holes, pins, axles, studs) in millimetres, Y up.
+  - `models/<ldraw>_<colour>.json` — the part's 3D model (GLB, base64-encoded so any static host can serve it).
+  - `src/gallery.js` — page source (bundled into `gallery.bundle.js` with esbuild + three.js).
+- `data/` — the set inventory (`45678_bricklink.txt` from BrickLink, `45678.json` mapped to LDraw part numbers and colour codes).
+- `tools/` — the converter:
+  - `build_parts.py` rebuilds `parts/` from scratch (downloads the LDraw and LDCad libraries into `.cache/`).
+  - `ldraw2glb.py` turns LDraw parts into GLB models.
+  - `snaps.py` reads connection points from the LDCad Shadow Library.
+
+## Accuracy notes
+
+- Part shapes come from the LDraw library, which models real LEGO parts to the millimetre (1 LDU = 0.4 mm).
+- The battery comes fitted inside the hub, so the hub model includes it and it isn't listed separately.
+- Two 1×1 round eye tiles use the closest eye print in LDraw; the tile shape is exact.
+- The rubber belt and flexible hose are shown in their resting shape.
+
+## Credits and licences
+
+- **3D part models:** [LDraw.org Parts Library](https://www.ldraw.org), CC BY 2.0 / CC BY 4.0 (see each part's LDraw header). Mirror used: [gkjohnson/ldraw-parts-library](https://github.com/gkjohnson/ldraw-parts-library).
+- **Connection points:** [LDCad Shadow Library](https://github.com/RolandMelkert/LDCadShadowLibrary) by Roland Melkert, CC BY-SA 4.0. The connection data in `parts/parts.json` is derived from it and is shared under CC BY-SA 4.0.
+- **Set inventory:** BrickLink catalogue entry for set 45678.
+- **Rendering:** [three.js](https://threejs.org), MIT.
+- The physics and mission stages are planned to build on [GEARS](https://github.com/QuirkyCort/gears) by Cort Wee (GPL-3.0), like the Robot Lab.
+
+LEGO®, SPIKE™ and the LEGO Education logo are trademarks of the LEGO Group, which does not sponsor, authorise or endorse this project.

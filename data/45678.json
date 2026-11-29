@@ -1,0 +1,893 @@
+[
+ {
+  "bricklink": "37308c01",
+  "ldraw": "37308c01",
+  "qty": 1,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Electric Sensor, Color - SPIKE Prime",
+  "note": ""
+ },
+ {
+  "bricklink": "37316c01",
+  "ldraw": "37316c01",
+  "qty": 1,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Electric Sensor, Distance - SPIKE Prime",
+  "note": ""
+ },
+ {
+  "bricklink": "37312c01",
+  "ldraw": "37312c01",
+  "qty": 1,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Electric Sensor, Force - SPIKE Prime",
+  "note": ""
+ },
+ {
+  "bricklink": "44126",
+  "ldraw": "44126",
+  "qty": 4,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Slope, Curved 6 x 2",
+  "note": ""
+ },
+ {
+  "bricklink": "4185",
+  "ldraw": "4185",
+  "qty": 2,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic Wedge Belt Wheel (Pulley)",
+  "note": ""
+ },
+ {
+  "bricklink": "18651",
+  "ldraw": "18651",
+  "qty": 15,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Axle 2L with Pin with Friction Ridges",
+  "note": ""
+ },
+ {
+  "bricklink": "3705",
+  "ldraw": "3705",
+  "qty": 4,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Axle 4L",
+  "note": ""
+ },
+ {
+  "bricklink": "3707",
+  "ldraw": "3707",
+  "qty": 6,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Axle 8L",
+  "note": ""
+ },
+ {
+  "bricklink": "32034",
+  "ldraw": "32034",
+  "qty": 5,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Axle and Pin Connector Angled #2 - 180 degrees",
+  "note": ""
+ },
+ {
+  "bricklink": "45590",
+  "ldraw": "45590",
+  "qty": 6,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Axle Connector Double - Flexible Rubber",
+  "note": ""
+ },
+ {
+  "bricklink": "32270",
+  "ldraw": "32270",
+  "qty": 3,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Gear 12 Tooth Double Bevel",
+  "note": ""
+ },
+ {
+  "bricklink": "32498",
+  "ldraw": "32498",
+  "qty": 3,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Gear 36 Tooth Double Bevel",
+  "note": ""
+ },
+ {
+  "bricklink": "64781",
+  "ldraw": "64781",
+  "qty": 2,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Gear Rack 1 x 13 with Axle and Pin Holes",
+  "note": ""
+ },
+ {
+  "bricklink": "40490",
+  "ldraw": "40490",
+  "qty": 5,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Liftarm Thick 1 x 9",
+  "note": ""
+ },
+ {
+  "bricklink": "32278",
+  "ldraw": "32278",
+  "qty": 6,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Liftarm Thick 1 x 15",
+  "note": ""
+ },
+ {
+  "bricklink": "32348",
+  "ldraw": "32348",
+  "qty": 5,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Liftarm, Modified Bent Thick 1 x 7 (4 - 4)",
+  "note": ""
+ },
+ {
+  "bricklink": "32009",
+  "ldraw": "32009",
+  "qty": 5,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Liftarm, Modified Bent Thick 1 x 11.5 Double",
+  "note": ""
+ },
+ {
+  "bricklink": "64179",
+  "ldraw": "64179",
+  "qty": 2,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Liftarm, Modified Frame Thick 5 x 7 Open Center",
+  "note": ""
+ },
+ {
+  "bricklink": "60484",
+  "ldraw": "60484",
+  "qty": 5,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Liftarm, Modified T-Shape Thick 3 x 3",
+  "note": ""
+ },
+ {
+  "bricklink": "2739a",
+  "ldraw": "2739a",
+  "qty": 3,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Link 1 x 6 without Stoppers",
+  "note": ""
+ },
+ {
+  "bricklink": "15458",
+  "ldraw": "15458",
+  "qty": 2,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Panel Plate 3 x 11 x 1",
+  "note": ""
+ },
+ {
+  "bricklink": "39793",
+  "ldraw": "39793",
+  "qty": 6,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Pin Connector Block, Liftarm 1 x 3 x 3",
+  "note": ""
+ },
+ {
+  "bricklink": "6628",
+  "ldraw": "6628",
+  "qty": 6,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Pin with Friction Ridges and Tow Ball",
+  "note": ""
+ },
+ {
+  "bricklink": "2780",
+  "ldraw": "2780",
+  "qty": 92,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Pin with Short Friction Ridges",
+  "note": ""
+ },
+ {
+  "bricklink": "3738",
+  "ldraw": "3738",
+  "qty": 4,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Technic, Plate 2 x 8 with 7 Holes",
+  "note": ""
+ },
+ {
+  "bricklink": "98138pb074",
+  "ldraw": "98138p07",
+  "qty": 4,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Tile, Round 1 x 1 with Large White Circle / Eye Pupil Offset Pattern",
+  "note": "print approximated"
+ },
+ {
+  "bricklink": "15535",
+  "ldraw": "15535",
+  "qty": 4,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Tile, Round 2 x 2 with Hole",
+  "note": ""
+ },
+ {
+  "bricklink": "61254",
+  "ldraw": "61254",
+  "qty": 3,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Tire 24mm D. x 7mm Offset Tread",
+  "note": ""
+ },
+ {
+  "bricklink": "2815",
+  "ldraw": "2815",
+  "qty": 2,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Tire Technic Wedge Belt Wheel",
+  "note": ""
+ },
+ {
+  "bricklink": "39367pb01",
+  "ldraw": "39367p01",
+  "qty": 4,
+  "colour": "Black",
+  "ldcolour": 0,
+  "name": "Wheel 56 x 14 Technic with Medium Azure Hard Rubber Tire Pattern",
+  "note": ""
+ },
+ {
+  "bricklink": "49283",
+  "ldraw": "49283",
+  "qty": 3,
+  "colour": "Blue",
+  "ldcolour": 1,
+  "name": "Technic, Axle and Wire Connector",
+  "note": ""
+ },
+ {
+  "bricklink": "39789",
+  "ldraw": "39789",
+  "qty": 3,
+  "colour": "Blue",
+  "ldcolour": 1,
+  "name": "Technic, Brick 2 x 4 with 3 Axle Holes",
+  "note": ""
+ },
+ {
+  "bricklink": "6558",
+  "ldraw": "6558",
+  "qty": 14,
+  "colour": "Blue",
+  "ldcolour": 1,
+  "name": "Technic, Pin 3L with Friction Ridges",
+  "note": ""
+ },
+ {
+  "bricklink": "57539",
+  "ldraw": "57539",
+  "qty": 2,
+  "colour": "Flat Silver",
+  "ldcolour": 179,
+  "name": "Hose, Flexible Ribbed with 8mm Ends 19L",
+  "note": ""
+ },
+ {
+  "bricklink": "49283",
+  "ldraw": "49283",
+  "qty": 3,
+  "colour": "Green",
+  "ldcolour": 2,
+  "name": "Technic, Axle and Wire Connector",
+  "note": ""
+ },
+ {
+  "bricklink": "39789",
+  "ldraw": "39789",
+  "qty": 3,
+  "colour": "Green",
+  "ldcolour": 2,
+  "name": "Technic, Brick 2 x 4 with 3 Axle Holes",
+  "note": ""
+ },
+ {
+  "bricklink": "3713",
+  "ldraw": "3713",
+  "qty": 10,
+  "colour": "Light Bluish Gray",
+  "ldcolour": 71,
+  "name": "Technic Bush",
+  "note": ""
+ },
+ {
+  "bricklink": "32073",
+  "ldraw": "32073",
+  "qty": 6,
+  "colour": "Light Bluish Gray",
+  "ldcolour": 71,
+  "name": "Technic, Axle 5L",
+  "note": ""
+ },
+ {
+  "bricklink": "60485",
+  "ldraw": "60485",
+  "qty": 6,
+  "colour": "Light Bluish Gray",
+  "ldcolour": 71,
+  "name": "Technic, Axle 9L",
+  "note": ""
+ },
+ {
+  "bricklink": "32013",
+  "ldraw": "32013",
+  "qty": 5,
+  "colour": "Light Bluish Gray",
+  "ldcolour": 71,
+  "name": "Technic, Axle and Pin Connector Angled #1",
+  "note": ""
+ },
+ {
+  "bricklink": "46372",
+  "ldraw": "46372",
+  "qty": 3,
+  "colour": "Light Bluish Gray",
+  "ldcolour": 71,
+  "name": "Technic, Gear 28 Tooth Double Bevel",
+  "note": ""
+ },
+ {
+  "bricklink": "14720",
+  "ldraw": "14720",
+  "qty": 4,
+  "colour": "Light Bluish Gray",
+  "ldcolour": 71,
+  "name": "Technic, Liftarm, Modified H-Shape Thick 3 x 5 Perpendicular",
+  "note": ""
+ },
+ {
+  "bricklink": "87082",
+  "ldraw": "87082",
+  "qty": 2,
+  "colour": "Light Bluish Gray",
+  "ldcolour": 71,
+  "name": "Technic, Pin 3L with Friction Ridges and Center Pin Hole",
+  "note": ""
+ },
+ {
+  "bricklink": "32054",
+  "ldraw": "32054",
+  "qty": 10,
+  "colour": "Light Bluish Gray",
+  "ldcolour": 71,
+  "name": "Technic, Pin 3L with Friction Ridges and Stop Bush",
+  "note": ""
+ },
+ {
+  "bricklink": "55615",
+  "ldraw": "55615",
+  "qty": 4,
+  "colour": "Light Bluish Gray",
+  "ldcolour": 71,
+  "name": "Technic, Pin Connector Perpendicular 3 x 3 Bent with 4 Pins",
+  "note": ""
+ },
+ {
+  "bricklink": "48989",
+  "ldraw": "48989",
+  "qty": 12,
+  "colour": "Light Bluish Gray",
+  "ldcolour": 71,
+  "name": "Technic, Pin Connector Perpendicular 3L with 4 Pins",
+  "note": ""
+ },
+ {
+  "bricklink": "4282",
+  "ldraw": "4282",
+  "qty": 2,
+  "colour": "Magenta",
+  "ldcolour": 26,
+  "name": "Plate 2 x 16",
+  "note": ""
+ },
+ {
+  "bricklink": "49283",
+  "ldraw": "49283",
+  "qty": 3,
+  "colour": "Magenta",
+  "ldcolour": 26,
+  "name": "Technic, Axle and Wire Connector",
+  "note": ""
+ },
+ {
+  "bricklink": "39789",
+  "ldraw": "39789",
+  "qty": 3,
+  "colour": "Magenta",
+  "ldcolour": 26,
+  "name": "Technic, Brick 2 x 4 with 3 Axle Holes",
+  "note": ""
+ },
+ {
+  "bricklink": "32316",
+  "ldraw": "32316",
+  "qty": 5,
+  "colour": "Magenta",
+  "ldcolour": 26,
+  "name": "Technic, Liftarm Thick 1 x 5",
+  "note": ""
+ },
+ {
+  "bricklink": "32525",
+  "ldraw": "32525",
+  "qty": 5,
+  "colour": "Magenta",
+  "ldcolour": 26,
+  "name": "Technic, Liftarm Thick 1 x 11",
+  "note": ""
+ },
+ {
+  "bricklink": "39794",
+  "ldraw": "39794",
+  "qty": 2,
+  "colour": "Magenta",
+  "ldcolour": 26,
+  "name": "Technic, Liftarm, Modified Frame Thick 7 x 11 Open Center",
+  "note": ""
+ },
+ {
+  "bricklink": "39793",
+  "ldraw": "39793",
+  "qty": 8,
+  "colour": "Magenta",
+  "ldcolour": 26,
+  "name": "Technic, Pin Connector Block, Liftarm 1 x 3 x 3",
+  "note": ""
+ },
+ {
+  "bricklink": "54675c01",
+  "ldraw": "54675c01",
+  "qty": 1,
+  "colour": "Medium Azure",
+  "ldcolour": 15,
+  "name": "Electric, Motor SPIKE Prime Large Angular",
+  "note": "white housing, medium azure output disc"
+ },
+ {
+  "bricklink": "54696c01",
+  "ldraw": "54696c01",
+  "qty": 2,
+  "colour": "Medium Azure",
+  "ldcolour": 15,
+  "name": "Electric, Motor SPIKE Prime Medium Angular",
+  "note": "white housing, medium azure output disc"
+ },
+ {
+  "bricklink": "4032",
+  "ldraw": "4032",
+  "qty": 6,
+  "colour": "Medium Azure",
+  "ldcolour": 322,
+  "name": "Plate, Round 2 x 2 with Axle Hole",
+  "note": ""
+ },
+ {
+  "bricklink": "49283",
+  "ldraw": "49283",
+  "qty": 2,
+  "colour": "Medium Azure",
+  "ldcolour": 322,
+  "name": "Technic, Axle and Wire Connector",
+  "note": ""
+ },
+ {
+  "bricklink": "60483",
+  "ldraw": "60483",
+  "qty": 4,
+  "colour": "Medium Azure",
+  "ldcolour": 322,
+  "name": "Technic, Liftarm Thick 1 x 2 - Axle Hole",
+  "note": ""
+ },
+ {
+  "bricklink": "32524",
+  "ldraw": "32524",
+  "qty": 7,
+  "colour": "Medium Azure",
+  "ldcolour": 322,
+  "name": "Technic, Liftarm Thick 1 x 7",
+  "note": ""
+ },
+ {
+  "bricklink": "41239",
+  "ldraw": "41239",
+  "qty": 4,
+  "colour": "Medium Azure",
+  "ldcolour": 322,
+  "name": "Technic, Liftarm Thick 1 x 13",
+  "note": ""
+ },
+ {
+  "bricklink": "32526",
+  "ldraw": "32526",
+  "qty": 5,
+  "colour": "Medium Azure",
+  "ldcolour": 322,
+  "name": "Technic, Liftarm, Modified Bent Thick L-Shape 3 x 5",
+  "note": ""
+ },
+ {
+  "bricklink": "39790",
+  "ldraw": "39790",
+  "qty": 2,
+  "colour": "Medium Azure",
+  "ldcolour": 322,
+  "name": "Technic, Liftarm, Modified Frame Thick 11 x 15 Open Center",
+  "note": ""
+ },
+ {
+  "bricklink": "11954",
+  "ldraw": "11954",
+  "qty": 2,
+  "colour": "Medium Azure",
+  "ldcolour": 322,
+  "name": "Technic, Panel Curved 11 x 3 with 10 Pin Holes",
+  "note": ""
+ },
+ {
+  "bricklink": "39370",
+  "ldraw": "39370",
+  "qty": 1,
+  "colour": "Medium Azure",
+  "ldcolour": 322,
+  "name": "Technic, Steering Ball Joint Large Receptacle with H-Shape Liftarm",
+  "note": ""
+ },
+ {
+  "bricklink": "41750",
+  "ldraw": "41750",
+  "qty": 1,
+  "colour": "Medium Azure",
+  "ldcolour": 322,
+  "name": "Wedge 8 x 3 x 2 Open Left",
+  "note": ""
+ },
+ {
+  "bricklink": "41749",
+  "ldraw": "41749",
+  "qty": 1,
+  "colour": "Medium Azure",
+  "ldcolour": 322,
+  "name": "Wedge 8 x 3 x 2 Open Right",
+  "note": ""
+ },
+ {
+  "bricklink": "x224",
+  "ldraw": "41751",
+  "qty": 1,
+  "colour": "Medium Azure",
+  "ldcolour": 322,
+  "name": "Windscreen 8 x 6 x 2 Curved Sloped Sides",
+  "note": ""
+ },
+ {
+  "bricklink": "32062",
+  "ldraw": "32062",
+  "qty": 12,
+  "colour": "Red",
+  "ldcolour": 4,
+  "name": "Technic, Axle 2L Notched",
+  "note": ""
+ },
+ {
+  "bricklink": "49283",
+  "ldraw": "49283",
+  "qty": 3,
+  "colour": "Red",
+  "ldcolour": 4,
+  "name": "Technic, Axle and Wire Connector",
+  "note": ""
+ },
+ {
+  "bricklink": "39789",
+  "ldraw": "39789",
+  "qty": 3,
+  "colour": "Red",
+  "ldcolour": 4,
+  "name": "Technic, Brick 2 x 4 with 3 Axle Holes",
+  "note": ""
+ },
+ {
+  "bricklink": "3749",
+  "ldraw": "3749",
+  "qty": 30,
+  "colour": "Tan",
+  "ldcolour": 19,
+  "name": "Technic, Axle 1L with Pin without Friction Ridges",
+  "note": ""
+ },
+ {
+  "bricklink": "32269",
+  "ldraw": "32269",
+  "qty": 3,
+  "colour": "Tan",
+  "ldcolour": 19,
+  "name": "Technic, Gear 20 Tooth Double Bevel",
+  "note": ""
+ },
+ {
+  "bricklink": "44375b",
+  "ldraw": "44375b",
+  "qty": 2,
+  "colour": "Trans-Clear",
+  "ldcolour": 47,
+  "name": "Dish 6 x 6 Inverted (Radar) - Solid Studs",
+  "note": ""
+ },
+ {
+  "bricklink": "x346",
+  "ldraw": "41669",
+  "qty": 2,
+  "colour": "White",
+  "ldcolour": 15,
+  "name": "Bionicle 1 x 3 Tooth with Axle Hole (Bohrok Eye)",
+  "note": ""
+ },
+ {
+  "bricklink": "3941",
+  "ldraw": "3941",
+  "qty": 6,
+  "colour": "White",
+  "ldcolour": 15,
+  "name": "Brick, Round 2 x 2 with Axle Hole",
+  "note": ""
+ },
+ {
+  "bricklink": "32192",
+  "ldraw": "32192",
+  "qty": 5,
+  "colour": "White",
+  "ldcolour": 15,
+  "name": "Technic, Axle and Pin Connector Angled #4 - 135 degrees",
+  "note": ""
+ },
+ {
+  "bricklink": "32184",
+  "ldraw": "32184",
+  "qty": 4,
+  "colour": "White",
+  "ldcolour": 15,
+  "name": "Technic, Axle and Pin Connector Perpendicular 3L with Center Pin Hole",
+  "note": ""
+ },
+ {
+  "bricklink": "6538c",
+  "ldraw": "6538a",
+  "qty": 3,
+  "colour": "White",
+  "ldcolour": 15,
+  "name": "Technic, Axle Connector 2L (Smooth with x Hole + Orientation)",
+  "note": ""
+ },
+ {
+  "bricklink": "98138pb066",
+  "ldraw": "98138p0b",
+  "qty": 4,
+  "colour": "White",
+  "ldcolour": 15,
+  "name": "Tile, Round 1 x 1 with Black Eye Squinting Pattern",
+  "note": "print approximated"
+ },
+ {
+  "bricklink": "14769pb209",
+  "ldraw": "14769p0e",
+  "qty": 2,
+  "colour": "White",
+  "ldcolour": 15,
+  "name": "Tile, Round 2 x 2 with Bottom Stud Holder with Spiral Black Pattern",
+  "note": ""
+ },
+ {
+  "bricklink": "18674",
+  "ldraw": "18674",
+  "qty": 2,
+  "colour": "White",
+  "ldcolour": 15,
+  "name": "Tile, Round 2 x 2 with Open Stud",
+  "note": ""
+ },
+ {
+  "bricklink": "56903",
+  "ldraw": "56903",
+  "qty": 3,
+  "colour": "White",
+  "ldcolour": 15,
+  "name": "Wheel 18mm D. x 8mm with Fake Bolts and Shallow Spokes",
+  "note": ""
+ },
+ {
+  "bricklink": "52629",
+  "ldraw": "52629",
+  "qty": 1,
+  "colour": "White",
+  "ldcolour": 15,
+  "name": "Wheel Ball, Hard Plastic 19mm D.",
+  "note": ""
+ },
+ {
+  "bricklink": "55422c01",
+  "ldraw": null,
+  "qty": 1,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Electric Rechargeable Battery 7.3V Large - SPIKE Prime",
+  "note": "fitted inside the hub"
+ },
+ {
+  "bricklink": "53444c01",
+  "ldraw": "45601p01",
+  "qty": 1,
+  "colour": "Yellow",
+  "ldcolour": 15,
+  "name": "Electric, Hub Large - SPIKE Prime",
+  "note": "Hub with battery fitted (smiley pattern) \u00b7 white top, yellow base"
+ },
+ {
+  "bricklink": "x90",
+  "ldraw": "85546",
+  "qty": 4,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Rubber Belt Extra Large (Round Cross Section)",
+  "note": "flexible belt shown in its round rest shape"
+ },
+ {
+  "bricklink": "85984",
+  "ldraw": "85984",
+  "qty": 4,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Slope 30 1 x 2 x 2/3",
+  "note": ""
+ },
+ {
+  "bricklink": "24309",
+  "ldraw": "24309",
+  "qty": 4,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Slope, Curved 3 x 2",
+  "note": ""
+ },
+ {
+  "bricklink": "4519",
+  "ldraw": "4519",
+  "qty": 10,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Technic, Axle 3L",
+  "note": ""
+ },
+ {
+  "bricklink": "44294",
+  "ldraw": "44294",
+  "qty": 6,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Technic, Axle 7L",
+  "note": ""
+ },
+ {
+  "bricklink": "23948",
+  "ldraw": "23948",
+  "qty": 3,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Technic, Axle 11L",
+  "note": ""
+ },
+ {
+  "bricklink": "32014",
+  "ldraw": "32014",
+  "qty": 5,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Technic, Axle and Pin Connector Angled #6 - 90 degrees",
+  "note": ""
+ },
+ {
+  "bricklink": "49283",
+  "ldraw": "49283",
+  "qty": 3,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Technic, Axle and Wire Connector",
+  "note": ""
+ },
+ {
+  "bricklink": "39789",
+  "ldraw": "39789",
+  "qty": 3,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Technic, Brick 2 x 4 with 3 Axle Holes",
+  "note": ""
+ },
+ {
+  "bricklink": "32523",
+  "ldraw": "32523",
+  "qty": 8,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Technic, Liftarm Thick 1 x 3",
+  "note": ""
+ },
+ {
+  "bricklink": "32271",
+  "ldraw": "32271",
+  "qty": 4,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Technic, Liftarm, Modified Bent Thick 1 x 9 (7 - 3)",
+  "note": ""
+ },
+ {
+  "bricklink": "32140",
+  "ldraw": "32140",
+  "qty": 5,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Technic, Liftarm, Modified Bent Thick L-Shape 2 x 4",
+  "note": ""
+ },
+ {
+  "bricklink": "39369",
+  "ldraw": "39369",
+  "qty": 2,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Technic, Panel Plate 11 x 19 x 1",
+  "note": ""
+ },
+ {
+  "bricklink": "62462",
+  "ldraw": "62462",
+  "qty": 2,
+  "colour": "Yellow",
+  "ldcolour": 14,
+  "name": "Technic, Pin Connector Round 2L with Slot",
+  "note": ""
+ }
+]

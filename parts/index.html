@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SPIKE Prime parts library</title>
+<style>
+  /* VOICE: a precise parts catalogue for teachers checking accuracy.
+     IDEA: the sorting tray of the SPIKE Prime box — every part in its compartment, with its count.
+     PICTURE: the parts themselves, rendered from the LDraw models, large in each compartment.
+     COLOUR and TYPE: SPIKE yellow on white trays; Inter for text.
+     LAYOUT: tabs by part family, a grid of compartments, a 3D inspector over the page. */
+  :root{color-scheme:light dark;--bg:light-dark(#f6f4ee,#14171c);--tray:light-dark(#ffffff,#1d2128);--ink:light-dark(#1b1f24,#eef1f5);--muted:light-dark(#5d6672,#a3adbb);--line:light-dark(#e3dfd3,#2b313b);--yel:#FAC80A;--yelink:#1b1f24}
+  :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+  *{box-sizing:border-box;min-width:0}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,"Segoe UI",system-ui,Arial,sans-serif;overflow-x:clip}
+  header{background:var(--yel);color:var(--yelink);padding:clamp(20px,3vw,36px) max(5vw,16px) 18px}
+  header h1{margin:0;font-size:clamp(28px,4vw,44px);line-height:1.05;text-wrap:balance}
+  header p{margin:8px 0 0;max-width:70ch;font-size:16px}
+  .bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(5vw,16px);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  #tabs{display:flex;gap:6px;flex-wrap:wrap}
+  #tabs button,.btn{font:inherit;font-size:14px;font-weight:600;border:1px solid var(--line);background:var(--tray);color:var(--ink);border-radius:999px;padding:8px 14px;cursor:pointer;min-height:40px}
+  #tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  #search{font:inherit;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--tray);color:var(--ink);min-width:200px;flex:1;max-width:320px;min-height:40px}
+  #count{color:var(--muted);font-size:14px}
+  main{padding:18px max(5vw,16px) 40px;max-width:1400px;margin:0 auto}
+  #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+  .card{position:relative;display:flex;flex-direction:column;align-items:flex-start;text-align:left;font:inherit;color:inherit;background:var(--tray);border:1px solid var(--line);border-radius:14px;padding:10px;cursor:pointer;transition:transform .15s}
+  .card:hover,.card:focus-visible{transform:translateY(-2px);border-color:var(--ink);outline:none}
+  .card img{width:100%;aspect-ratio:4/3;object-fit:contain;background:light-dark(#eef0f3,#262b33);border-radius:10px}
+  .qty{position:absolute;top:14px;left:14px;background:var(--yel);color:var(--yelink);font-weight:800;font-size:14px;padding:2px 9px;border-radius:999px}
+  .nm{font-weight:600;font-size:14px;line-height:1.3;margin-top:8px}
+  .cl{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px;margin-top:4px}
+  .cl i{width:12px;height:12px;border-radius:3px;border:1px solid rgba(0,0,0,.25);display:inline-block}
+  #detail{position:fixed;inset:0;z-index:20;background:rgba(10,12,16,.55);display:grid;place-items:center;padding:16px}
+  #detail[hidden]{display:none}
+  .panel{width:min(1040px,100%);height:min(680px,100%);background:var(--tray);border-radius:18px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+  .stage{position:relative;background:light-dark(#eef0f3,#20252d)}
+  #view{position:absolute;inset:0;width:100%;height:100%}
+  .info{padding:22px;overflow:auto}
+  .info h2{margin:0 0 10px;font-size:24px;line-height:1.15}
+  #dmeta div{margin:6px 0;font-size:15px}
+  code{font-size:13px;background:light-dark(#f1efe8,#2a2f38);padding:1px 6px;border-radius:6px}
+  .cc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .chip{font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;background:light-dark(#eef0f3,#2a2f38)}
+  .chip.pinhole{background:#ff8a00;color:#1b1f24}.chip.axlehole{background:#e0245e;color:#fff}.chip.pin,.chip.stud{background:#1f8fff;color:#fff}.chip.axle{background:#7b2ff7;color:#fff}.chip.antistud{background:#ffd8a8;color:#1b1f24}
+  .note{color:var(--muted);font-size:14px;font-style:italic}
+  .legend{font-size:13px;color:var(--muted);margin-top:14px;line-height:1.6}
+  label.tg{display:flex;gap:8px;align-items:center;font-weight:600;margin-top:16px;cursor:pointer}
+  label.tg input{width:20px;height:20px;accent-color:#e0245e}
+  #close{position:absolute;top:12px;right:12px;z-index:2}
+  #loading{color:var(--muted);font-size:14px}
+  footer{color:var(--muted);font-size:13px;padding:0 max(5vw,16px) 40px;max-width:1400px;margin:0 auto;line-height:1.6}
+  footer a{color:inherit}
+  @media(max-width:760px){.panel{grid-template-columns:1fr;grid-template-rows:55% 45%}}
+  @media(prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Every part in the SPIKE Prime set</h1>
+  <p><span id="total"></span>, modelled from the LDraw parts library with real connection points. Click any part to turn it in 3D and see its pin holes, axle holes, pins and axles.</p>
+</header>
+<div class="bar">
+  <div id="tabs"></div>
+  <input id="search" type="search" placeholder="Search name, colour or part number" aria-label="Search parts" />
+  <span id="count"></span> <span id="loading">· drawing thumbnails…</span>
+</div>
+<main><div id="grid"></div></main>
+<footer>
+  Parts list: LEGO Education SPIKE Prime Set 45678 (BrickLink inventory). The battery comes fitted inside the hub, so it isn't listed separately.<br />
+  3D models: <a href="https://www.ldraw.org">LDraw.org Parts Library</a> (CC BY 2.0 / CC BY 4.0). Connection points: <a href="https://github.com/RolandMelkert/LDCadShadowLibrary">LDCad Shadow Library</a> by Roland Melkert (CC BY-SA 4.0).
+  LEGO® and SPIKE™ are trademarks of the LEGO Group, which does not sponsor or endorse this page.
+</footer>
+<div id="detail" hidden role="dialog" aria-modal="true" aria-labelledby="dname">
+  <div class="panel">
+    <div class="stage"><canvas id="view" aria-label="3D view of the part. Drag to turn, scroll to zoom."></canvas><button id="close" class="btn">Close ✕</button></div>
+    <div class="info">
+      <h2 id="dname"></h2>
+      <div id="dmeta"></div>
+      <label class="tg"><input type="checkbox" id="showConn" checked /> Show connection points</label>
+      <div class="legend">Orange: pin holes · Pink: axle holes · Blue: pins and studs · Purple: axles. These are what parts will snap together with in the builder.</div>
+    </div>
+  </div>
+</div>
+<script type="module" src="gallery.bundle.js"></script>
+</body>
+</html>
