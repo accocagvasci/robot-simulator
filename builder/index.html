@@ -88,7 +88,7 @@
     <canvas id="stage" aria-label="3D build area"></canvas>
     <div class="float" id="tools"><button id="frame">Fit view</button></div>
     <div class="float" id="placebar" hidden>
-      <button id="bt-conn" title="Tab">Connection</button><button id="bt-turn" title="R">Turn</button><button id="bt-flip" title="F">Flip</button><button id="bt-slide" title="S">Slide</button><button id="bt-cancel" title="Esc">Cancel</button>
+      <button id="bt-tilt" title="↑ / ↓">Tilt ↕</button><button id="bt-tilt2" title="Tilt sideways">Tilt ⤢</button><button id="bt-spin" title="← / →">Spin ↔</button><button id="bt-conn" title="Tab">Other hole</button><button id="bt-turn" title="R">Turn</button><button id="bt-flip" title="F">Flip</button><button id="bt-slide" title="S">Slide</button><button id="bt-cancel" title="Esc">Cancel</button>
       <span id="snapinfo"></span>
     </div>
     <div id="loading">Opening the parts box…</div>
@@ -118,7 +118,8 @@
   <ul>
     <li>Pick a part from the bin on the left. The number shows how many are left in your SPIKE Prime set.</li>
     <li>Move it over your robot. It snaps to a real matching hole, pin or axle and turns <b style="color:var(--green)">green</b>. Orange means it would overlap another part.</li>
-    <li><kbd>Tab</kbd> uses a different hole or pin on the new part · <kbd>R</kbd> turns it · <kbd>F</kbd> flips it · <kbd>S</kbd> slides it along the pin · arrow keys turn it before snapping.</li>
+    <li><b>Point the part the way you want first:</b> use the arrow keys or the <b>Tilt</b> and <b>Spin</b> buttons. For a wheel motor, tilt it until the blue output faces sideways. The builder then uses the hole that fits that direction.</li>
+    <li><kbd>Tab</kbd> (Other hole) tries a different hole or pin · <kbd>R</kbd> turns it around the pin · <kbd>F</kbd> flips it · <kbd>S</kbd> slides it along the pin.</li>
     <li>Click to place it. <kbd>Esc</kbd> stops placing. Click a placed part to move or remove it.</li>
     <li>Plug each motor and sensor into a port A–F on the right, then press <b>Check my build</b>.</li>
     <li>Drag to turn the view, right-drag to move it, scroll to zoom. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.</li>
