@@ -1,7 +1,7 @@
 // Test field + robot simulator. Units: mm, seconds, degrees. Field: x right, z down the mat, y up.
 import * as THREE from "three";
 
-export const FIELD = { w: 2400, d: 1200 };
+export const FIELD = { w: 2400, d: 1200, px: 1 }; // px = mm per pixel of the mat picture
 const DEVICES = { "45601": "hub", "54675": "large motor", "54696": "medium motor", "37308": "colour sensor", "37316": "distance sensor", "37312": "force sensor" };
 export const deviceOf = (key) => { const k = Object.keys(DEVICES).find((d) => key.startsWith(d)); return k ? DEVICES[k] : null; };
 const MAXV = { "medium motor": 1110, "large motor": 1050 }; // deg/s at 100 %
@@ -31,13 +31,78 @@ export function drawMat() {
   for (let cm = 10; cm <= 40; cm += 10) { const x = 250 + cm * 10; g.fillRect(x - 1, 795, 3, 40); g.fillText(`${cm} cm`, x - 26, 870); }
   return c;
 }
-export const OBSTACLES = [
+export const TEST_OBSTACLES = [
   // walls round the mat
   { x: -20, z: -20, w: FIELD.w + 40, d: 20, h: 60, wall: true }, { x: -20, z: FIELD.d, w: FIELD.w + 40, d: 20, h: 60, wall: true },
   { x: -20, z: 0, w: 20, d: FIELD.d, h: 60, wall: true }, { x: FIELD.w, z: 0, w: 20, d: FIELD.d, h: 60, wall: true },
   // a box to find with the distance sensor / push with the bumper
   { x: 1140, z: 530, w: 140, d: 140, h: 140, colour: "#f08c00" },
 ];
+// what is on the current field (filled by setField in main.js): solid blocks, ramp/plateau surfaces, things the robot can push
+export const OBSTACLES = [], SURFACES = [], MOVERS = [];
+const STEP = 12; // mm: the highest edge the wheels roll over
+
+// ---------------------------------------------------------------- geometry: blocks are 4-corner footprints (xz) with a bottom y0 and height h
+const hexRgb = (h) => { const n = parseInt(String(h || "#c8ced6").slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+export function prep(o) {
+  if (!o.poly) o.poly = [[o.x, o.z], [o.x + o.w, o.z], [o.x + o.w, o.z + o.d], [o.x, o.z + o.d]];
+  o.y0 ??= 0; o.h ??= 0;
+  o.rgb = hexRgb(o.c || o.colour || (o.wall ? "#c8ced6" : null));
+  obb(o); return o;
+}
+function obb(o) {
+  const [a, b, , d] = o.poly, ux = b[0] - a[0], uz = b[1] - a[1], vx = d[0] - a[0], vz = d[1] - a[1], lu = Math.hypot(ux, uz) || 1, lv = Math.hypot(vx, vz) || 1;
+  o.obb = { cx: o.poly.reduce((s, p) => s + p[0], 0) / 4, cz: o.poly.reduce((s, p) => s + p[1], 0) / 4, ux: ux / lu, uz: uz / lu, vx: vx / lv, vz: vz / lv, hu: lu / 2, hv: lv / 2 };
+}
+export function inside(o, x, z, m = 0) {
+  const b = o.obb, dx = x - b.cx, dz = z - b.cz;
+  return Math.abs(dx * b.ux + dz * b.uz) <= b.hu + m && Math.abs(dx * b.vx + dz * b.vz) <= b.hv + m;
+}
+export function polyHit(P, Q) { // separating-axis test for two convex polygons [[x, z], ...]
+  for (const poly of [P, Q]) for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], ax = -(b[1] - a[1]), az = b[0] - a[0];
+    let p0 = Infinity, p1 = -Infinity, q0 = Infinity, q1 = -Infinity;
+    for (const [x, z] of P) { const v = x * ax + z * az; p0 = Math.min(p0, v); p1 = Math.max(p1, v); }
+    for (const [x, z] of Q) { const v = x * ax + z * az; q0 = Math.min(q0, v); q1 = Math.max(q1, v); }
+    if (p1 < q0 || q1 < p0) return false;
+  }
+  return true;
+}
+export function distToBlock(o, x, z) { // distance in xz from a point to a block's footprint (0 inside)
+  const b = o.obb, dx = x - b.cx, dz = z - b.cz;
+  const u = Math.max(0, Math.abs(dx * b.ux + dz * b.uz) - b.hu), v = Math.max(0, Math.abs(dx * b.vx + dz * b.vz) - b.hv);
+  return Math.hypot(u, v);
+}
+export function heightAt(x, z) { // height of the ground (ramps, plateaus), 0 = the mat
+  let y = 0;
+  for (const s of SURFACES) {
+    if (!inside(s, x, z)) continue;
+    const b = s.obb, t = s.rise ? Math.max(0, Math.min(1, ((x - s.poly[0][0]) * b.vx + (z - s.poly[0][1]) * b.vz) / (2 * b.hv))) : 0;
+    y = Math.max(y, s.y0 + s.rise * t);
+  }
+  return y;
+}
+function rayBlock(ray, o, y0, y1) { // ray against a block, done in the block's own frame
+  const b = o.obb, ox = ray.origin.x - b.cx, oz = ray.origin.z - b.cz;
+  const lo = new THREE.Vector3(ox * b.ux + oz * b.uz, ray.origin.y, ox * b.vx + oz * b.vz);
+  const ld = new THREE.Vector3(ray.direction.x * b.ux + ray.direction.z * b.uz, ray.direction.y, ray.direction.x * b.vx + ray.direction.z * b.vz);
+  const hit = new THREE.Ray(lo, ld).intersectBox(new THREE.Box3(new THREE.Vector3(-b.hu, y0, -b.hv), new THREE.Vector3(b.hu, y1, b.hv)), new THREE.Vector3());
+  return hit ? hit.distanceTo(lo) : Infinity;
+}
+export function moveBlock(o, dx, dz) { for (const p of o.poly) { p[0] += dx; p[1] += dz; } o.obb.cx += dx; o.obb.cz += dz; }
+
+// ---------------------------------------------------------------- a mission field's mat picture (what the colour sensor sees), from the arena's paint layers
+export function paintArena(def) {
+  const px = FIELD.px, c = document.createElement("canvas"); c.width = Math.ceil(def.size[0] / px); c.height = Math.ceil(def.size[1] / px);
+  const g = c.getContext("2d"); g.scale(1 / px, 1 / px); g.lineJoin = "round"; g.lineWidth = 0.7 * px;
+  g.fillStyle = "#f4f4f0"; g.fillRect(0, 0, def.size[0], def.size[1]);
+  for (const L of def.paint) {
+    g.fillStyle = g.strokeStyle = L.c; g.beginPath();
+    for (let i = 0; i < L.t.length; i += 6) { g.moveTo(L.t[i], L.t[i + 1]); g.lineTo(L.t[i + 2], L.t[i + 3]); g.lineTo(L.t[i + 4], L.t[i + 5]); g.closePath(); }
+    g.fill(); g.stroke(); // the thin stroke hides hairline seams between triangles
+  }
+  return c;
+}
 
 // ---------------------------------------------------------------- robot geometry from the builder's parts
 const ROLL = /^(39367|56903|61254|4185|2815)/; // wheels and tyres in set 45678
@@ -122,13 +187,20 @@ const COLOURS = { black: [20, 20, 20], magenta: [194, 24, 91], blue: [31, 95, 21
 
 export class Sim {
   constructor(mat) {
-    this.mat = mat; this.matData = mat.getContext("2d").getImageData(0, 0, FIELD.w, FIELD.d).data;
-    this.robot = null; this.listeners = new Set(); this.reset();
+    this.start = { x: 250, z: 600, heading: 0 }; this.robot = null; this.listeners = new Set(); this.setField(mat);
   }
-  setRobot(robot, start = { x: 250, z: 600, heading: 0 }) { this.robot = robot; this.start = start; this.reset(); }
+  setField(mat, start) {
+    this.mat = mat; this.matW = mat.width; this.matH = mat.height; this.matData = mat.getContext("2d").getImageData(0, 0, mat.width, mat.height).data;
+    if (start) this.start = start;
+    this.reset();
+  }
+  setRobot(robot, start) { this.robot = robot; if (start) this.start = start; this.reset(); }
+  solids() { return MOVERS.length ? OBSTACLES.concat(MOVERS) : OBSTACLES; }
+  isStill() { return "ABCDEF".split("").every((p) => Math.abs(this.motor[p].v) < 1 && !this.motor[p].target); }
   reset() {
     const r = this.robot;
-    this.t = 0; this.timer0 = 0; this.yaw0 = 0; this.running = false; this.stopped = false; this.blocked = false;
+    for (const m of MOVERS) { m.poly = m.home.map((p) => [...p]); obb(m); }
+    this.t = 0; this.timer0 = 0; this.yaw0 = 0; this.running = false; this.stopped = false; this.blocked = false; this.wasBlocked = false; this.bumps = 0; this.base = 0; this.cornerH = null;
     this.motor = {}; for (const p of "ABCDEF") this.motor[p] = { deg: 0, v: 0, target: 0, speed: 75 };
     this.move = { pair: null, speed: 50, cmPerRot: 17.5 };
     this.waiters = []; this.pixels = new Array(25).fill(0); this.brightness = 100; this.center = "white"; this.sound = null;
@@ -138,6 +210,7 @@ export class Sim {
       this.forwardBody = this.computeForward();
       this.pose = { x: this.start.x, z: this.start.z, h: this.start.heading };
       this.applyPose();
+      this.cornerH = this.footprint().map((p) => heightAt(p.x, p.z));
     }
   }
   defaultPair() {
@@ -165,8 +238,18 @@ export class Sim {
     // rotate so the body's forward (in xz) points along the heading (0 = world +x)
     const bodyAng = Math.atan2(f.x, f.z), worldAng = Math.atan2(Math.cos(this.pose.h), -Math.sin(this.pose.h));
     // world forward for heading h: (cos h, 0, -sin h) — heading increases turning left (anticlockwise seen from above)
-    g.rotation.set(0, Math.atan2(Math.cos(this.pose.h), -Math.sin(this.pose.h)) - bodyAng, 0);
-    g.position.set(this.pose.x, 0, this.pose.z);
+    const yaw = Math.atan2(Math.cos(this.pose.h), -Math.sin(this.pose.h)) - bodyAng;
+    let y = 0;
+    if (SURFACES.length) {
+      // sit on the ramp: height and tilt from the ground under the robot
+      const { x, z } = this.pose, f = this.robot.foot, r = Math.max(30, Math.min(f.maxX - f.minX, f.maxZ - f.minZ) / 2);
+      const hx1 = heightAt(x + r, z), hx0 = heightAt(x - r, z), hz1 = heightAt(x, z + r), hz0 = heightAt(x, z - r);
+      y = Math.max(heightAt(x, z), (hx1 + hx0 + hz1 + hz0) / 4);
+      const n = new THREE.Vector3(-(hx1 - hx0) / (2 * r), 1, -(hz1 - hz0) / (2 * r)).normalize();
+      g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw));
+    } else g.rotation.set(0, yaw, 0);
+    this.base = y;
+    g.position.set(this.pose.x, y, this.pose.z);
     g.updateMatrixWorld(true);
   }
   toWorld(v) { return v.clone().applyMatrix4(this.robot.group.matrixWorld); }
@@ -209,7 +292,11 @@ export class Sim {
     this.pose.x += dv.x * dt; this.pose.z += dv.z * dt; this.pose.h += w * dt;
     this.applyPose();
     this.blocked = false;
-    if (this.collides()) { this.pose = prev; this.applyPose(); this.blocked = true; }
+    const pushed = this.push(prev);
+    if (pushed === false || this.collides()) { if (pushed) for (const [m, dx, dz] of pushed) moveBlock(m, -dx, -dz); this.pose = prev; this.applyPose(); this.blocked = true; }
+    else this.cornerH = this.footprint().map((p) => heightAt(p.x, p.z));
+    if (this.blocked && !this.wasBlocked) this.bumps++;
+    this.wasBlocked = this.blocked;
     // waiters
     for (const wt of [...this.waiters]) { try { if (wt.cond()) { this.waiters.splice(this.waiters.indexOf(wt), 1); wt.res(); } } catch (e) { this.waiters.splice(this.waiters.indexOf(wt), 1); wt.rej(e); } }
   }
@@ -217,24 +304,47 @@ export class Sim {
     const f = this.robot.foot, pts = [[f.minX, f.minZ], [f.maxX, f.minZ], [f.maxX, f.maxZ], [f.minX, f.maxZ]];
     return pts.map(([x, z]) => this.toWorld(new THREE.Vector3(x, 0, z)));
   }
+  blocks(o, yb, yt) { return o.y0 + o.h > yb + STEP && o.y0 < yt; } // does this block stand in the way at these heights?
   collides() {
-    const pts = this.footprint();
-    for (const o of OBSTACLES) if (polyHitsRect(pts, o)) return true;
+    const pts = this.footprint(), P = pts.map((p) => [p.x, p.z]), yb = this.base, yt = yb + this.robot.height;
+    for (const o of this.solids()) if (this.blocks(o, yb, yt) && polyHit(P, o.poly)) return true;
+    // a step up the wheels can't climb (the side of a ramp or plateau)
+    if (this.cornerH && SURFACES.length) for (let i = 0; i < 4; i++) if (heightAt(pts[i].x, pts[i].z) - this.cornerH[i] > STEP) return true;
     return false;
   }
+  // push anything loose (the crate) out of the robot's way; false = it's stuck against something
+  push(prev) {
+    if (!MOVERS.length) return [];
+    const P = this.footprint().map((p) => [p.x, p.z]), done = [];
+    let dx = this.pose.x - prev.x, dz = this.pose.z - prev.z;
+    for (const m of MOVERS) {
+      if (!polyHit(P, m.poly)) continue;
+      let ux = dx, uz = dz, len = Math.hypot(ux, uz);
+      if (len < 1e-3) { ux = m.obb.cx - this.pose.x; uz = m.obb.cz - this.pose.z; len = Math.hypot(ux, uz) || 1; } // turning on the spot: push it away
+      ux /= len; uz /= len;
+      let moved = 0;
+      while (polyHit(P, m.poly) && moved < 80) { moveBlock(m, ux * 2, uz * 2); moved += 2; }
+      done.push([m, ux * moved, uz * moved]);
+      for (const o of OBSTACLES) if (o.y0 < m.y0 + m.h && o.y0 + o.h > m.y0 + 2 && polyHit(m.poly, o.poly)) { for (const [mm, a, b] of done) moveBlock(mm, -a, -b); return false; }
+    }
+    return done;
+  }
   // ---------------- sensors
-  sample(x, z) {
+  sample(x, z, y = 0) {
     if (x < 2 || z < 2 || x > FIELD.w - 3 || z > FIELD.d - 3) return [60, 60, 60];
-    let r = 0, g = 0, b = 0, n = 0;
-    for (let dx = -3; dx <= 3; dx += 3) for (let dz = -3; dz <= 3; dz += 3) { const i = ((Math.round(z + dz) * FIELD.w) + Math.round(x + dx)) * 4; r += this.matData[i]; g += this.matData[i + 1]; b += this.matData[i + 2]; n++; }
-    for (const o of OBSTACLES) if (x >= o.x && x <= o.x + o.w && z >= o.z && z <= o.z + o.d) return [240, 140, 0];
+    let r = 0, g = 0, b = 0, n = 0; const px = FIELD.px;
+    for (let dx = -3; dx <= 3; dx += 3) for (let dz = -3; dz <= 3; dz += 3) {
+      const ix = Math.min(this.matW - 1, Math.max(0, Math.round((x + dx) / px))), iz = Math.min(this.matH - 1, Math.max(0, Math.round((z + dz) / px)));
+      const i = (iz * this.matW + ix) * 4; r += this.matData[i]; g += this.matData[i + 1]; b += this.matData[i + 2]; n++;
+    }
+    for (const o of this.solids()) if (o.role !== "roof" && o.y0 <= y && inside(o, x, z)) return o.rgb; // looking down at the top of a block
     return [r / n, g / n, b / n];
   }
   colorReading(port) {
     const s = this.robot.sensors[port]; if (!s || s.kind !== "color") return { color: "none", refl: 0 };
     const p = this.toWorld(s.lens), d = this.dirWorld(s.dir);
     if (d.y > -0.6) return { color: "none", refl: 0 }; // not looking at the floor
-    const h = p.y; const [r, g, b] = this.sample(p.x, p.z);
+    const h = p.y - heightAt(p.x, p.z); const [r, g, b] = this.sample(p.x, p.z, p.y);
     const lum = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
     const fade = Math.max(0, Math.min(1, (40 - h) / 24));
     const refl = Math.round(Math.max(0, Math.min(100, lum * 100)) * fade);
@@ -249,16 +359,21 @@ export class Sim {
   distanceMM(port) {
     const s = this.robot.sensors[port]; if (!s || s.kind !== "distance") return -1;
     const o = this.toWorld(s.eye), d = this.dirWorld(s.dir), ray = new THREE.Ray(o, d);
-    let best = Infinity; const hit = new THREE.Vector3();
-    for (const ob of OBSTACLES) { const box = new THREE.Box3(new THREE.Vector3(ob.x, 0, ob.z), new THREE.Vector3(ob.x + ob.w, ob.h, ob.z + ob.d)); if (ray.intersectBox(box, hit)) best = Math.min(best, hit.distanceTo(o)); }
-    if (d.y < -0.05) { const t = -o.y / d.y; if (t > 0) best = Math.min(best, t); }
+    let best = Infinity;
+    for (const ob of this.solids()) best = Math.min(best, rayBlock(ray, ob, ob.y0, ob.y0 + ob.h));
+    for (const s of SURFACES) if (!s.rise) best = Math.min(best, rayBlock(ray, s, 0, s.y0)); // the sides of a plateau
+    if (d.y < -0.05) { const t = (heightAt(o.x, o.z) - o.y) / d.y; if (t > 0) best = Math.min(best, t); }
     return best >= 40 && best <= 2000 ? best : -1;
   }
   forceN(port) {
     const s = this.robot.sensors[port]; if (!s || s.kind !== "force") return 0;
+    return this.forceContact(port) ? (this.blocked ? 10 : 4) : 0;
+  }
+  forceContact(port) { // the block the force sensor's button is touching, or null
+    const s = this.robot.sensors[port]; if (!s || s.kind !== "force") return null;
     const p = this.toWorld(s.tip);
-    for (const o of OBSTACLES) { const m = 6; if (p.x > o.x - m && p.x < o.x + o.w + m && p.z > o.z - m && p.z < o.z + o.d + m && p.y < o.h) return this.blocked ? 10 : 4; }
-    return 0;
+    for (const o of this.solids()) if (p.y > o.y0 - 2 && p.y < o.y0 + o.h + 2 && inside(o, p.x, p.z, 6)) return o;
+    return null;
   }
   yawDeg() { return -((this.pose.h - this.start.heading) * 180 / Math.PI) - this.yaw0; } // turning right is positive, as in SPIKE word blocks
   waitFor(cond) { this.check(); if (cond()) return Promise.resolve(); return new Promise((res, rej) => this.waiters.push({ cond: () => { if (this.stopped) throw new Stop(); return cond(); }, res, rej })); }
@@ -281,19 +396,6 @@ function solve3(A, b) {
   }
   return [m[0][3] / m[0][0], m[1][3] / m[1][1], m[2][3] / m[2][2]];
 }
-function polyHitsRect(pts, o) {
-  // separating axis test: convex quad vs axis-aligned rectangle (in xz)
-  const rect = [[o.x, o.z], [o.x + o.w, o.z], [o.x + o.w, o.z + o.d], [o.x, o.z + o.d]], poly = pts.map((p) => [p.x, p.z]);
-  const axes = [[1, 0], [0, 1]];
-  for (let i = 0; i < 4; i++) { const a = poly[i], b = poly[(i + 1) % 4]; axes.push([-(b[1] - a[1]), b[0] - a[0]]); }
-  for (const [ax, az] of axes) {
-    const pr = (P) => P.map(([x, z]) => x * ax + z * az);
-    const A = pr(poly), B = pr(rect);
-    if (Math.max(...A) < Math.min(...B) || Math.max(...B) < Math.min(...A)) return false;
-  }
-  return true;
-}
-
 // ---------------------------------------------------------------- the API the generated program calls
 export function makeApi(sim, ui) {
   const S = sim;

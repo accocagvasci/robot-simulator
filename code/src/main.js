@@ -5,11 +5,13 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import * as Blockly from "blockly";
 import { toolbox, toJS, toPython, robotPorts, COL, BLOCKS } from "./blocks.js";
 import { HELP, GROUPS, exampleProgram } from "./help.js";
-import { Sim, makeApi, buildRobot, drawMat, OBSTACLES, FIELD, deviceOf, Stop } from "./sim.js";
+import { Sim, makeApi, buildRobot, drawMat, paintArena, prep, OBSTACLES, TEST_OBSTACLES, SURFACES, MOVERS, FIELD, deviceOf, Stop } from "./sim.js";
+import { Tracker } from "./missions.js";
 
 const $ = (s) => document.querySelector(s);
 const PARTS_URL = window.SPIKE_PARTS_URL ?? "../parts/";
 const ROBOTS_URL = window.SPIKE_ROBOTS_URL ?? "../robots/";
+const MISSIONS_URL = window.SPIKE_MISSIONS_URL ?? "../missions/";
 const DATA = await (await fetch(PARTS_URL + "parts.json")).json();
 const PART = Object.fromEntries(DATA.parts.map((p) => [p.key, p]));
 const loader = new GLTFLoader(), cache = new Map();
@@ -35,14 +37,70 @@ const camera = new THREE.PerspectiveCamera(40, 1, 5, 20000);
 const controls = new OrbitControls(camera, canvas); controls.enableDamping = true;
 controls.zoomToCursor = true; controls.screenSpacePanning = true; controls.minDistance = 40; controls.maxDistance = 9000; controls.maxPolarAngle = Math.PI * 0.495;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a93a0, 1.0));
-const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(900, 1600, 300); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(900, 1600, 300); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.5;
 Object.assign(sun.shadow.camera, { left: -1500, right: 1500, top: 1500, bottom: -1500, near: 100, far: 4000 }); sun.target.position.set(FIELD.w / 2, 0, FIELD.d / 2); scene.add(sun, sun.target);
-const mat = drawMat(), tex = new THREE.CanvasTexture(mat); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-const matMesh = new THREE.Mesh(new THREE.PlaneGeometry(FIELD.w, FIELD.d), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
-matMesh.rotation.x = -Math.PI / 2; matMesh.position.set(FIELD.w / 2, 0, FIELD.d / 2); matMesh.receiveShadow = true; scene.add(matMesh);
-for (const o of OBSTACLES) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h, o.d), new THREE.MeshStandardMaterial({ color: o.wall ? "#c8ced6" : o.colour, roughness: 0.8 }));
-  m.position.set(o.x + o.w / 2, o.h / 2, o.z + o.d / 2); m.castShadow = m.receiveShadow = true; scene.add(m);
+// the field: the test field (drawn here) or a mission arena (3D model + data from missions/<id>.json)
+const fieldGroup = new THREE.Group(); scene.add(fieldGroup);
+const field = { id: "test", def: null, start: { x: 250, z: 600, heading: 0 }, crate: {} };
+let missionIndex = { missions: [] }, tracker = null;
+const missionCache = new Map();
+function loadMission(id) {
+  if (!missionCache.has(id)) missionCache.set(id, (async () => {
+    const m = missionIndex.missions.find((x) => x.id === id);
+    const def = await (await fetch(MISSIONS_URL + m.file)).json();
+    const bin = atob(def.glb), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    def.scene = await new Promise((res, rej) => loader.parse(buf.buffer, "", (g) => res(g.scene), rej));
+    return def;
+  })());
+  return missionCache.get(id);
+}
+async function setField(id) {
+  let def = null;
+  if (id !== "test") { try { def = await loadMission(id); } catch (e) { console.error(e); toast("Couldn't open that mission field."); id = "test"; } }
+  stopProgram("");
+  fieldGroup.clear(); OBSTACLES.length = 0; SURFACES.length = 0; MOVERS.length = 0; field.crate = {};
+  let mat;
+  if (!def) {
+    Object.assign(FIELD, { w: 2400, d: 1200, px: 1 });
+    for (const o of TEST_OBSTACLES) OBSTACLES.push(prep({ ...o }));
+    mat = drawMat(); field.start = { x: 250, z: 600, heading: 0 };
+    const tex = new THREE.CanvasTexture(mat); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const matMesh = new THREE.Mesh(new THREE.PlaneGeometry(FIELD.w, FIELD.d), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+    matMesh.rotation.x = -Math.PI / 2; matMesh.position.set(FIELD.w / 2, 0, FIELD.d / 2); matMesh.receiveShadow = true; fieldGroup.add(matMesh);
+    for (const o of TEST_OBSTACLES) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h, o.d), new THREE.MeshStandardMaterial({ color: o.wall ? "#c8ced6" : o.colour, roughness: 0.8 }));
+      m.position.set(o.x + o.w / 2, o.h / 2, o.z + o.d / 2); m.castShadow = m.receiveShadow = true; fieldGroup.add(m);
+    }
+  } else {
+    Object.assign(FIELD, { w: def.size[0], d: def.size[1], px: Math.max(def.size[0], def.size[1]) > 3000 ? 2 : 1 });
+    for (const o of def.obstacles) OBSTACLES.push(prep({ ...o, poly: o.poly.map((p) => [...p]) }));
+    for (const o of def.surfaces) SURFACES.push(prep({ ...o, poly: o.poly.map((p) => [...p]) }));
+    for (const o of def.movers) MOVERS.push(prep({ ...o, poly: o.poly.map((p) => [...p]), home: o.poly.map((p) => [...p]) }));
+    mat = paintArena(def);
+    field.start = { x: def.start.x, z: def.start.z, heading: def.start.heading * Math.PI / 180 };
+    const g = def.scene; g.scale.setScalar(def.model.scale); g.position.fromArray(def.model.offset);
+    g.traverse((m) => {
+      if (!m.isMesh) return;
+      m.castShadow = !/FLOOR|LINE|ZONE|COLOUR|CHECK|START|GUIDE|DIVIDER|TICK|APPROACH|RACE_TRACK|INFIELD|LANE|STOP_BAND|CRATE_SPOT|MARK/.test(m.name); m.receiveShadow = true;
+      if (m.name === "TUNNEL_ROOF") { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.45; m.castShadow = false; }
+    });
+    for (const mv of MOVERS) { const mesh = g.getObjectByName(mv.name); if (mesh) { mesh.userData.home ??= mesh.position.clone(); field.crate[mv.name] = { mesh, home: mesh.userData.home, cx: mv.obb.cx, cz: mv.obb.cz }; } }
+    fieldGroup.add(g);
+  }
+  field.id = id; field.def = def;
+  const big = Math.max(FIELD.w, FIELD.d);
+  sun.position.set(FIELD.w / 2 + 600, 1600 + big * 0.2, FIELD.d / 2 + 300); sun.target.position.set(FIELD.w / 2, 0, FIELD.d / 2);
+  Object.assign(sun.shadow.camera, { left: -big * 0.65, right: big * 0.65, top: big * 0.65, bottom: -big * 0.65, far: 4000 + big }); sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.mapSize.set(big > 3000 ? 4096 : 2048, big > 3000 ? 4096 : 2048); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  controls.maxDistance = Math.max(9000, big * 2.2);
+  sim.setField(mat, field.start); syncMovers();
+  tracker = def ? new Tracker(def, sim) : null;
+  localStorage.setItem("spike-sim-field", id);
+  $("#fieldsel").value = id;
+  renderMission(true); sensorHint(); renderReadings(true); userMoved = false; view("3d");
+}
+function syncMovers() {
+  for (const mv of MOVERS) { const c = field.crate[mv.name]; if (c) c.mesh.position.set(c.home.x + (mv.obb.cx - c.cx) / 1000, c.home.y, c.home.z + (mv.obb.cz - c.cz) / 1000); }
 }
 let follow = false, viewKind = "3d", userMoved = false;
 controls.addEventListener("start", () => { userMoved = true; });
@@ -90,18 +148,18 @@ function lookCloser(e) {
 $("#v-top").onclick = () => view("top"); $("#v-3d").onclick = () => view("3d"); $("#v-follow").onclick = () => view("follow");
 
 // ---------------------------------------------------------------- simulation + robot
-const sim = new Sim(mat);
-const START = { x: 250, z: 600, heading: 0 };
+const sim = new Sim(drawMat());
 let robotPlaced = null, robotName = "";
 async function setRobot(placed, name) {
   if (sim.robot) scene.remove(sim.robot.group);
   robotPlaced = placed; robotName = name;
   const r = await buildRobot(placed, PART, loadModel);
-  scene.add(r.group); sim.setRobot(r, START);
+  scene.add(r.group); sim.setRobot(r, field.start); tracker?.newRun(false);
   for (const k of Object.keys(robotPorts)) delete robotPorts[k];
   for (const p of placed) if (p.port && deviceOf(p.key) && deviceOf(p.key) !== "hub") robotPorts[p.port] = deviceOf(p.key);
   const drive = Object.values(r.motors).filter((m) => m.wheels.length).length;
   log(!r.hasHub ? "This robot has no hub." : drive < 2 ? `Only ${drive} motor drives a wheel that touches the floor — movement blocks need two.` : "");
+  sensorHint();
   renderReadings(true); updatePython();
   // refresh port menus on blocks already in the workspace
   for (const b of ws.getAllBlocks(false)) for (const inp of b.inputList) for (const f of inp.fieldRow) if (f.kind || f instanceof Blockly.FieldDropdown) try { f.forceRerender && f.forceRerender(); } catch {}
@@ -133,7 +191,47 @@ robotFile.onchange = async () => {
   } catch (e) { toast(`Couldn't open that robot: ${e.message}.`); await fillRobotMenu(localStorage.getItem("spike-sim-code-robot")); }
 };
 $("#robotsel").onchange = (e) => chooseRobot(e.target.value);
-$("#reset").onclick = () => { stopProgram(""); sim.reset(); renderHub(); renderReadings(); };
+$("#reset").onclick = () => { stopProgram(""); sim.reset(); tracker?.newRun(false); renderMission(); renderHub(); renderReadings(); };
+
+// ---------------------------------------------------------------- missions: field menu, checklist, result file for Compass
+function sensorHint() {
+  if (!tracker || !sim.robot) return;
+  const have = new Set(Object.values(robotPorts)), miss = tracker.needs().filter((n) => !have.has(n));
+  if (miss.length) log(`This mission needs a ${miss.join(" and a ")} plugged in. Change your robot in the Builder, or pick a model that has one.`);
+}
+function renderMission(full) {
+  const box = $("#mission");
+  if (!tracker) { box.hidden = true; return; }
+  box.hidden = false;
+  const d = tracker.def;
+  if (full) { $("#ms-title").textContent = d.title; $("#ms-topic").textContent = d.topic; $("#ms-intro").textContent = d.intro; }
+  $("#ms-tasks").innerHTML = d.tasks.map((t) => { const st = tracker.state[t.id], pr = tracker.progress(t);
+    return `<li class="${st.done ? "done" : ""}"><span class="tick">${st.done ? "✓" : ""}</span><span>${t.label.replace(/</g, "&lt;")}${pr ? ` <em>${pr}</em>` : ""}</span></li>`; }).join("");
+  const done = d.tasks.filter((t) => tracker.state[t.id].done).length;
+  $("#ms-sum").innerHTML = tracker.complete ? `<b>Mission complete!</b> Save your result for Compass.` : `${done} of ${d.tasks.length} done · bumps this run: ${sim.bumps}`;
+  box.classList.toggle("complete", tracker.complete);
+}
+let lastMs = "";
+function tickMission(dt) {
+  if (!tracker) return;
+  const ticked = tracker.update(dt);
+  for (const t of ticked) toast(tracker.complete ? "🎉 Mission complete! Press “Save result” to keep it for Compass." : `✓ ${t.label}`);
+  const key = JSON.stringify(tracker.state, (k, v) => (v instanceof Set ? v.size : v)) + sim.bumps;
+  if (ticked.length || key !== lastMs) { lastMs = key; renderMission(); }
+}
+$("#ms-clear").onclick = () => { if (!tracker || !confirm("Clear all the ticks and start this mission again?")) return; stopProgram(""); sim.reset(); tracker.clear(); renderMission(); };
+$("#ms-min").onclick = () => { const m = $("#mission").classList.toggle("min"); $("#ms-min").textContent = m ? "▸" : "▾"; };
+$("#ms-save").onclick = () => {
+  if (!tracker) return;
+  const who = (prompt("Your name (so your teacher knows whose result this is)", localStorage.getItem("spike-sim-student") || "") || "").trim(); if (!who) return;
+  localStorage.setItem("spike-sim-student", who);
+  const out = { app: "spike-sim-mission", version: 1, student: who, ...tracker.result(), robot: robotName, ports: { ...robotPorts }, savedAt: new Date().toISOString(),
+    program: { blocks: Blockly.serialization.workspaces.save(ws), python: toPython(ws, { pair: pairGuess() }) } };
+  const blob = new Blob([JSON.stringify(out, null, 1)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${who.replace(/[^\w-]+/g, "_")}_${tracker.def.id}.spikemission.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(tracker.complete ? "Result saved. Upload this file to Compass." : "Result saved (not finished yet — it shows which tasks you've done). Upload it to Compass.");
+};
+$("#fieldsel").onchange = (e) => setField(e.target.value);
 
 // ---------------------------------------------------------------- hub panel + readings
 const M = $("#matrix"); M.innerHTML = "<i></i>".repeat(25);
@@ -309,7 +407,7 @@ let running = false, runId = 0;
 const ui = { warn: (m) => log(m), hub: renderHub, beep, stopped: (m) => stopProgram(m) };
 async function runProgram() {
   if (!sim.robot) return;
-  stopProgram(""); sim.reset(); renderHub(); log("");
+  stopProgram(""); sim.reset(); tracker?.newRun(); renderMission(); renderHub(); log("");
   let program;
   try {
     const src = toJS(ws);
@@ -342,7 +440,8 @@ let last = performance.now();
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (sim.robot) {
     // the robot keeps rolling to a stop after a program ends; physics runs in 5 ms steps
-    let t = dt; while (t > 1e-6) { const h = Math.min(0.005, t); sim.step(h); t -= h; }
+    let t = dt; while (t > 1e-6) { const h = Math.min(0.005, t); sim.step(h); tickMission(h); t -= h; }
+    syncMovers();
     if (follow && !camTween) { const g = sim.robot.group.position, d = g.clone().sub(controls.target); controls.target.add(d); camera.position.add(d); }
     renderReadings();
   }
@@ -353,11 +452,15 @@ let last = performance.now();
 // ---------------------------------------------------------------- start up
 const wantMine = new URLSearchParams(location.search).get("robot") === "mine" || window.SPIKE_ROBOT === "mine";
 const saved = wantMine ? "mine" : localStorage.getItem("spike-sim-code-robot");
+try { missionIndex = await (await fetch(MISSIONS_URL + "index.json")).json(); } catch { missionIndex = { missions: [] }; }
+$("#fieldsel").innerHTML = `<option value="test">Test field</option>` + missionIndex.missions.map((m) => `<option value="${m.id}" title="${m.topic}">Mission ${m.title}</option>`).join("");
+const wantField = new URLSearchParams(location.search).get("field") || localStorage.getItem("spike-sim-field") || "test";
+await setField(missionIndex.missions.some((m) => m.id === wantField) ? wantField : "test");
 const mine = await fillRobotMenu(saved);
 await chooseRobot($("#robotsel").value);
 try { const s = JSON.parse(localStorage.getItem("spike-sim-code") || "null"); if (s && s.blocks && s.blocks.blocks && s.blocks.blocks.length) loadProgram(s); else loadProgram(defaultProgram()); } catch { loadProgram(defaultProgram()); }
-renderHub(); resize(); view("3d");
+renderHub(); resize(); view("3d"); renderMission(true); sensorHint();
 $("#loading").remove();
 $("#tobuilder").href = window.SPIKE_BUILDER_URL ?? "../builder/index.html";
 if (window.SPIKE_GO) $("#tobuilder").addEventListener("click", (e) => { e.preventDefault(); window.SPIKE_GO("builder"); });
-window.__code = { openHelp, showHelpBar, camDist: () => Math.round(camera.position.distanceTo(controls.target)), robotScreen: () => { const v = sim.robot.group.position.clone(); v.y = 40; v.project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }, ws, sim, Blockly, runProgram, stopProgram, toPython: () => toPython(ws, { pair: pairGuess() }), toJS: () => toJS(ws), loadProgram, chooseRobot, robotPorts, view };
+window.__code = { setField, tracker: () => tracker, field, movers: () => MOVERS.map((m) => [m.name, Math.round(m.obb.cx), Math.round(m.obb.cz)]), openHelp, showHelpBar, camDist: () => Math.round(camera.position.distanceTo(controls.target)), robotScreen: () => { const v = sim.robot.group.position.clone(); v.y = 40; v.project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }, ws, sim, Blockly, runProgram, stopProgram, toPython: () => toPython(ws, { pair: pairGuess() }), toJS: () => toJS(ws), loadProgram, chooseRobot, robotPorts, view };

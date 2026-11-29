@@ -15,9 +15,9 @@ Static site: no logins. Progress is saved as files that students upload to Compa
 | 1a | Parts library: every part in set 45678 as an accurate 3D model, with its real connection points | ✅ [`parts/`](parts/) |
 | 1b | Builder: snap parts together, plug motors and sensors into ports A–F, kit quantity limits | ✅ first version [`builder/`](builder/) |
 | 1c | Coding: SPIKE word blocks + SPIKE Python (core set first) | planned |
-| 1d | First missions: movement, distance sensor, line following | planned |
+| 1d | Missions: movement, distance, colour, force and gyro, each with an auto-marked checklist | ✅ first version [`missions/`](missions/) |
 | 2 | Full block set and Python API, all sensors, build-instruction export | planned |
-| 3 | Final mission: 3D game world with race track, climbs, tunnels, lifting, following | planned |
+| 3 | Final mission: 3D game world with race track, climbs, tunnels, lifting, following | ✅ first version (Mission 6; pushing the crate, lifting not yet) |
 | Later | Teacher dashboard | future |
 
 ## Folders
@@ -113,13 +113,43 @@ and follows the whole loop (mean 2.6 cm from the line); Wall Explorer stops 9.5 
 "closer than 10 cm"; Bumper Bot stops when its force sensor touches the box.
 
 
+### Missions (`missions/`)
+
+The field menu at the top of the field (next to Top / 3D / Follow) switches between the test field and six
+mission fields, built in Blender by `tools/arenas/build_arenas.py`:
+
+| Mission | Field | Checklist |
+|---|---|---|
+| 1 · Drive a square (motors) | 1.6 × 1.6 m | red square → blue square → park inside the yellow box |
+| 2 · Stop at the wall (distance) | 0.8 × 2.2 m | stop 10–20 cm from the wall; never touch it |
+| 3 · Line follow (colour) | 2.2 × 1.6 m | follow the loop past red, green, blue, yellow (read by the colour sensor's lens); back to start |
+| 4 · Press the buttons (force) | 1.6 × 1.6 m | press red, green, blue in order with the force sensor |
+| 5 · Gyro maze (yaw) | 2 × 2 m | pass the three turn marks; park in the yellow box; never bump a wall |
+| 6 · Grand Challenge | 6 × 4 m | race a lap (kerbs, entry gap); line follow; climb the 14° ramp and go through the tunnel; distance stop; push the crate into the square |
+
+- A mission card on the field shows what to do and ticks tasks off as the robot does them (auto-marking).
+  Ticks stay across runs until **Start again**; "never bump" tasks must be done in the same run. A warning
+  shows if the robot lacks a sensor the mission needs.
+- **💾 Save result** asks for the student's name and downloads `<name>_<mission>.spikemission.json`
+  (ticks with run and time, robot, ports, and the program as blocks and Python) to upload to Compass.
+- Simulator additions for the arenas: walls at any angle and height, ramps and plateaus (the robot climbs
+  and tilts; a step over 12 mm, like the side of the ramp, stops it), a tunnel roof (only stops robots
+  taller than 26 cm), a crate the robot can push, and a bump counter. The colour sensor reads a top-down
+  picture painted from the same Blender geometry.
+- `missions/<id>.json` holds the 3D model (GLB, base64) and the data: paint layers, walls, ramp surfaces,
+  zones, start, intro and tasks. Rebuild with `pip install bpy` then `python3 tools/arenas/build_arenas.py`
+  (`--blend` also saves editable `.blend` files, `--no-render` skips the previews in `tools/arenas/previews/`).
+
+Checked with the built-in models and block programs: every mission's checklist completes, and wrong
+programs (driving into the wall, stopping short of the goal, driving at the side of the ramp) don't tick.
+
 ### Welcome page, single file, credits
 
 - `index.html` is the welcome page: title, the four steps (Build → Plug in → Code & test → Build it for
   real), mouse tips, how to save work for Compass, and buttons to follow a model, build your own, or code.
   Builder and coding pages have a ⌂ Home button.
-- **Offline single file**: `dist/Robot-Simulator.html` (~17 MB) holds the welcome page, builder,
-  coding page, every part, the robot models and the editor images; it opens by double-click in Edge or
+- **Offline single file**: `dist/Robot-Simulator.html` (~18 MB) holds the welcome page, builder,
+  coding page, every part, the robot models, the mission fields and the editor images; it opens by double-click in Edge or
   Chrome with no server. Rebuild with `python3 tools/build_single.py [--author "…"]` after changing the
   bundles. Linked from the welcome page.
 - **About / credits** panel on every page (LDraw CC BY, LDCad shadow library CC BY-SA, Blockly

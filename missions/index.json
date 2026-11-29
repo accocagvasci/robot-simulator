@@ -1,0 +1,64 @@
+{
+ "missions": [
+  {
+   "id": "m1-drive",
+   "title": "1 \u00b7 Drive a square",
+   "topic": "Motors",
+   "file": "m1-drive.json",
+   "size": [
+    1600,
+    1600
+   ]
+  },
+  {
+   "id": "m2-distance",
+   "title": "2 \u00b7 Stop at the wall",
+   "topic": "Distance sensor",
+   "file": "m2-distance.json",
+   "size": [
+    800,
+    2200
+   ]
+  },
+  {
+   "id": "m3-line",
+   "title": "3 \u00b7 Line follow",
+   "topic": "Colour sensor",
+   "file": "m3-line.json",
+   "size": [
+    2200,
+    1600
+   ]
+  },
+  {
+   "id": "m4-buttons",
+   "title": "4 \u00b7 Press the buttons",
+   "topic": "Force sensor",
+   "file": "m4-buttons.json",
+   "size": [
+    1600,
+    1600
+   ]
+  },
+  {
+   "id": "m5-maze",
+   "title": "5 \u00b7 Gyro maze",
+   "topic": "Gyro (yaw)",
+   "file": "m5-maze.json",
+   "size": [
+    2000,
+    2000
+   ]
+  },
+  {
+   "id": "m6-challenge",
+   "title": "6 \u00b7 Grand Challenge",
+   "topic": "Everything",
+   "file": "m6-challenge.json",
+   "size": [
+    6000,
+    4000
+   ]
+  }
+ ]
+}
