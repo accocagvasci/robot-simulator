@@ -1,5 +1,9 @@
 # SPIKE Prime Simulator (work in progress)
 
+> **Live site:** https://accocagvasci.github.io/spike-prime-simulator/ — or download
+> `dist/SPIKE-Prime-Simulator.html` and open it by double-click (works offline).
+
+
 A browser simulator where students choose parts from **one LEGO Education SPIKE Prime set (45678)**, build their robot, code it with SPIKE word blocks or Python, and test it in missions before building it for real. The Expansion Set (45681) will be an optional switch for when kits are available.
 
 Static site: no logins. Progress is saved as files that students upload to Compass.
