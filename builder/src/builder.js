@@ -110,7 +110,7 @@ $("#cats").innerHTML = cats.map((c) => `<option ${c === catFilter ? "selected" :
 $("#cats").addEventListener("change", (e) => { catFilter = e.target.value; renderBin(); });
 $("#find").addEventListener("input", (e) => { query = e.target.value.toLowerCase(); renderBin(); });
 function renderBin() {
-  const list = DATA.parts.filter((p) => (catFilter === "All parts" || p.cat === catFilter) && (!query || (p.name + p.colour + p.bricklink).toLowerCase().includes(query)));
+  const list = DATA.parts.filter((p) => (query || catFilter === "All parts" || p.cat === catFilter) && (!query || (p.name + p.colour + p.bricklink).toLowerCase().includes(query)));
   $("#bin").innerHTML = list.map((p) => {
     const left = remaining(p.key);
     return `<button class="pc ${left ? "" : "out"}" data-key="${p.key}" ${left ? "" : "disabled"} title="${esc(p.name)} (${esc(p.colour)})">
