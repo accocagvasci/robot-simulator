@@ -1122,9 +1122,12 @@ function sendToMissions() {
   const name = ($("#robotname").value || "my-robot").trim();
   try { localStorage.setItem("spike-sim-robot-for-missions", JSON.stringify({ app: "spike-sim-builder", version: 1, name, savedAt: new Date().toISOString(), ports: portMap(), placed, links, nextId })); } catch {}
   const pm = portMap();
-  toast(`Ready for missions: ${Object.keys(pm).sort().map((k) => `${k} = ${pm[k].device}`).join(", ")}. Missions are the next part of the simulator — also press Save to keep the file.`);
+  toast(`Ready: ${Object.keys(pm).sort().map((k) => `${k} = ${pm[k].device}`).join(", ")}. Opening the coding page…`);
+  setTimeout(() => { location.href = CODE_URL + "?robot=mine"; }, 900);
   return true;
 }
+const CODE_URL = window.SPIKE_CODE_URL || "../code/index.html";
+$("#tocode").addEventListener("click", () => { if (!placed.length) { location.href = CODE_URL; return; } sendToMissions(); });
 $("#g-test").addEventListener("click", sendToMissions);
 $("#to-missions").addEventListener("click", sendToMissions);
 $("#ext-check").addEventListener("click", checkSumo);

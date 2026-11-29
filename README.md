@@ -77,7 +77,33 @@ build) include a `ports` map, e.g. `{"E": {"device": "medium motor", ...}}`, so 
 blocks can offer the right ports. Use in missions refuses until there is a hub, every cable is
 plugged in and nothing is loose.
 
-## Credits and licences
+
+### Coding + test field (`code/`)
+
+**Code it ▶** in the builder (or Test it / Use in missions) opens `code/index.html` with the student's own
+robot; built-in models and saved robot files can be picked there too.
+
+- **Word blocks** (Blockly, Apache-2.0) with the SPIKE App 3 groups, colours and wording: Motors, Movement,
+  Light, Sound, Events, Control, Sensors, Operators, Variables. Port menus list the robot's real ports
+  first (e.g. movement motors E+F, colour sensor C).
+- **Python tab**: the same program as SPIKE App 3 Python (`motor_pair`, `color_sensor`, `runloop` …),
+  read-only with Copy. (Running typed Python in the simulator is a later step.)
+- **Test field**: 2.4 × 1.2 m mat with a black line loop, red/green stop marks, colour squares, a
+  distance lane, walls and a box. The robot drives from its real geometry: which motor turns which wheel,
+  wheel size, motor direction; movement blocks use SPIKE's rules (left motor counter-clockwise for
+  forward, steering −100…100, 1 rotation = 17.5 cm by default). Sensors are read from where they sit on
+  the robot: colour sensor samples the mat under its lens (colour + reflected light, fades with height),
+  distance sensor ray-casts at the walls/box, force sensor presses when its button touches. Hub: 5×5
+  light matrix, centre light, beeps, timer, yaw. Bumping a wall stops the robot like a real one.
+- Save/Open programs as `.spikecode.json` (blocks + the Python + the ports used).
+
+Checked: "move forward 20 cm" on the Driving Base travels 200 mm straight; Line Follower finds the line
+and follows the whole loop (mean 2.6 cm from the line); Wall Explorer stops 9.5 cm from the box with
+"closer than 10 cm"; Bumper Bot stops when its force sensor touches the box.
+
+## Credits
+
+- Blockly (Apache-2.0) for the word-block editor. and licences
 
 - **3D part models:** [LDraw.org Parts Library](https://www.ldraw.org), CC BY 2.0 / CC BY 4.0 (see each part's LDraw header). Mirror used: [gkjohnson/ldraw-parts-library](https://github.com/gkjohnson/ldraw-parts-library).
 - **Connection points:** [LDCad Shadow Library](https://github.com/RolandMelkert/LDCadShadowLibrary) by Roland Melkert, CC BY-SA 4.0. The connection data in `parts/parts.json` is derived from it and is shared under CC BY-SA 4.0.
