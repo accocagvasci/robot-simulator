@@ -61,6 +61,22 @@ Save. "Change it" on the Driving Base or Rover opens the **Sumobot challenge** c
 "Check my sumobot" button (25 × 25 cm, colour sensor down, distance sensor forward, all connected).
 Ball joints (caster ball in its socket) now snap as real connections.
 
+
+### Cables and ports
+
+Every motor and sensor has a cable drawn to its port on the hub, and the hub shows the port letters
+(A, C, E down the left side, B, D, F down the right, USB end at the top, as on the real hub). A new
+device is plugged into the nearest free port; click the device, then a letter on the hub (or the A–F
+buttons in the panel) to move it. Taking a port that's in use unplugs the other device, with a
+message. A red plug means not plugged in. In Build along each device is followed by a cable step
+("click port E"); a wrong port gets a hint. Our models use: left motor E, right motor F, colour
+sensor C, force sensor D, distance sensor A (E and F are the hub's high-speed ports).
+
+The saved robot file and the missions hand-off (`Use in missions`, or `Test it` after a guided
+build) include a `ports` map, e.g. `{"E": {"device": "medium motor", ...}}`, so missions and code
+blocks can offer the right ports. Use in missions refuses until there is a hub, every cable is
+plugged in and nothing is loose.
+
 ## Credits and licences
 
 - **3D part models:** [LDraw.org Parts Library](https://www.ldraw.org), CC BY 2.0 / CC BY 4.0 (see each part's LDraw header). Mirror used: [gkjohnson/ldraw-parts-library](https://github.com/gkjohnson/ldraw-parts-library).

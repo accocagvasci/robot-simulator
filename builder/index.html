@@ -56,6 +56,7 @@
   .mcard h3{margin:2px 0 4px;font-size:17px}
   .mcard p{margin:0 0 6px;font-weight:400;font-size:13.5px;color:#334}
   .mcard .meta{font-size:12.5px;color:var(--muted);font-weight:500}
+  #plugbtns{gap:4px!important;margin-top:4px} #plugbtns button{min-width:34px;padding:5px 7px;min-height:30px} #plugbtns button.on{background:#2fbf71;border-color:#1f9d5c;color:#fff}
   #ext ul{margin:6px 0;padding-left:18px;font-size:13.5px} #ext li{margin:3px 0}
   #ext li.pass{color:#1f9d5c} #ext li.fail{color:#c0392b}
   .pc{position:relative;display:flex;flex-direction:column;padding:6px;text-align:left;min-height:0}
@@ -155,6 +156,7 @@
     <section id="sel" class="card" hidden>
       <h2>Selected part</h2>
       <div id="selname"></div><div id="selinfo"></div>
+      <div id="plug" hidden><div class="muted" style="font-size:13px;margin-top:6px">Cable plugged into port (or click a letter on the hub):</div><div class="row" id="plugbtns"></div></div>
       <div class="row"><button id="move">Move</button><button id="mirror">Mirror ⇄</button><button id="dup">Add another</button><button id="del">Remove</button></div>
     </section>
     <section>
@@ -163,7 +165,7 @@
     </section>
     <section>
       <h2>Check my build</h2>
-      <button id="check" style="background:var(--yel);border-color:var(--yel)">Check my build</button>
+      <button id="check" style="background:var(--yel);border-color:var(--yel)">Check my build</button><button id="to-missions" title="Saves this robot, with its ports, for the missions">Use in missions</button>
       <ul id="report" aria-live="polite"></ul>
     </section>
   </div>
@@ -189,7 +191,8 @@
     <li><b>Mirror ⇄</b> copies the selected part — and everything attached to it, like a wheel on a motor — to the same spot on the other side of the hub. If it sits on a pin, the pin is copied too.</li>
     <li>Example: for a wheel motor, place it on a pin, then drag a ring until the blue output faces sideways.</li>
     <li>Keyboard shortcuts, if you like them: arrow keys turn, <kbd>Tab</kbd> another way, <kbd>Delete</kbd> removes, <kbd>Esc</kbd> cancels.</li>
-    <li>Plug each motor and sensor into a port A–F on the right, then press <b>Check my build</b>.</li>
+    <li><b>Cables:</b> each motor and sensor gets a cable to the nearest free port on the hub. To change it, click the motor or sensor, then click a port letter (A–F) on the hub or in the panel. A red plug means it isn't plugged in. The ports you choose are the ports you use when you code it.</li>
+    <li>Then press <b>Check my build</b>.</li>
     <li>Drag empty space to turn the view, right-drag to slide it, scroll to zoom. <b>Front / Side / Top / 3D / Below</b> jump to a view. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.</li>
     <li><b>Save</b> downloads your robot as a file. Open it again later to keep building.</li>
   </ul>

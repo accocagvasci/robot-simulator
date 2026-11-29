@@ -6,8 +6,8 @@
    "level": "Start here",
    "sensors": [],
    "ports": {
-    "A": "left motor",
-    "B": "right motor"
+    "E": "left motor",
+    "F": "right motor"
    },
    "about": "Two motors under the hub drive the wheels; a ball caster at the back keeps it level. Every other model starts from this one.",
    "missions": "Driving straight, turning, squares and distance missions.",
@@ -24,9 +24,9 @@
     "Colour sensor"
    ],
    "ports": {
-    "A": "left motor",
-    "B": "right motor",
-    "C": "colour sensor"
+    "C": "colour sensor",
+    "E": "left motor",
+    "F": "right motor"
    },
    "about": "The Driving Base plus a sensor beam between the motors. The colour sensor looks straight down, about 8 mm above the mat.",
    "missions": "Follow a line, stop on a colour, count lines.",
@@ -42,9 +42,9 @@
     "Distance sensor"
    ],
    "ports": {
-    "A": "left motor",
-    "B": "right motor",
-    "D": "distance sensor"
+    "A": "distance sensor",
+    "E": "left motor",
+    "F": "right motor"
    },
    "about": "The Driving Base with the distance sensor looking forward from the front of the hub.",
    "missions": "Stop before a wall, follow a wall, find the way out of a maze.",
@@ -60,9 +60,9 @@
     "Force sensor"
    ],
    "ports": {
-    "A": "left motor",
-    "B": "right motor",
-    "E": "force sensor"
+    "D": "force sensor",
+    "E": "left motor",
+    "F": "right motor"
    },
    "about": "The Driving Base with the force sensor as a front bumper on the sensor beam.",
    "missions": "Bump-and-turn, push a box, press a button.",
@@ -80,11 +80,11 @@
     "Force sensor"
    ],
    "ports": {
-    "A": "left motor",
-    "B": "right motor",
+    "A": "distance sensor",
     "C": "colour sensor",
-    "D": "distance sensor",
-    "E": "force sensor"
+    "D": "force sensor",
+    "E": "left motor",
+    "F": "right motor"
    },
    "about": "All three sensors on one robot: colour looking down, distance looking forward, force as a bumper. Built for the big game-world mission.",
    "missions": "The final mission, and the starting point for the Sumobot challenge.",

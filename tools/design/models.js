@@ -3,18 +3,19 @@ const HUB = '45601p01_15', MM = '54696c01_15', PIN = '2780_0', PIN3 = '6558_1', 
   BEAM15 = '32278_0', BEAM7 = '32524_322', COL = '37308c01_0', DIST = '37316c01_0', FORCE = '37312c01_0';
 const centre = (o, key) => { const cs = P[key].conn, v = new V(); cs.forEach((c, i) => v.add(o.mid(i))); return v.multiplyScalar(1 / cs.length); };
 const connAt = (id, pt, tol = 1) => { const p = B.placed.find(x => x.id === id); const i = P[p.key].conn.findIndex((c, i) => B.worldMid(id, i).distanceTo(pt) < tol); if (i < 0) { console.log('connAt miss', p.key, pt.toArray(), JSON.stringify(P[p.key].conn.map((c, j) => B.worldMid(id, j).toArray().map(v => +v.toFixed(1))))); } return i; };
-const hubIdx = (x, y, z) => P[HUB].conn.findIndex(c => { const m = c.a.map((v, i) => (v + c.b[i]) / 2); return Math.abs(m[0] - x) < 0.5 && Math.abs(m[1] - y) < 0.5 && Math.abs(m[2] - z) < 0.5; });
+// the hub is turned round (USB end forward), so world (x, z) is hub-local (-x, -z)
+const hubIdx = (x, y, z) => P[HUB].conn.findIndex(c => { const m = c.a.map((v, i) => (v + c.b[i]) / 2); return Math.abs(m[0] + x) < 0.5 && Math.abs(m[1] - y) < 0.5 && Math.abs(m[2] + z) < 0.5; });
 const pinAt = (key, parent, pci, target) => B.designAttach(key, parent, pci, -1, (o) => centre(o, key).distanceTo(target));
 const id = {};
 async function drivingBase() {
-  id.hub = await B.designPlace(HUB, [0, 40, 0]);
+  id.hub = await B.designPlace(HUB, [0, 40, 0], [0, 1, 0, 0]);
   const pinDown = (x, z) => pinAt(PIN, id.hub, hubIdx(x, 3.6, z), new V(x, 40, z));
   const motor = async (side, port) => {
     const pins = [];
     for (const [x, z] of [[8, 40], [24, 40], [24, 24], [24, -24]]) pins.push(await pinDown(side * x, z));
     return B.designAttach(MM, pins[0], 0, -1, (o) => o.local([0, 0, 0]).distanceTo(new V(side * 16, 28, 32)) + 50 * (1 - o.axis(19).dot(new V(side, 0, 0))) + 5 * Math.abs(o.local([0, 0, -30]).z - 2), port);
   };
-  stage('Hub'); id.mL = await motor(1, 'A'); stage('Left motor'); id.mR = await motor(-1, 'B'); stage('Right motor');
+  stage('Hub'); id.mL = await motor(1, 'E'); stage('Left motor'); id.mR = await motor(-1, 'F'); stage('Right motor');
   const wheelOn = async (m, side) => {
     const out = new V(side, 0, 0), wp = [];
     for (const ci of [20, 22]) wp.push(await pinAt(PIN, m, ci, B.worldMid(m, ci).add(out.clone().multiplyScalar(3.6))));
@@ -42,7 +43,7 @@ async function colour() {
 async function force() {
   const ps = [];
   for (const z of [48, 80]) ps.push(await pinAt(PIN, id.spine, connAt(id.spine, new V(0, 26.4, z), 2), new V(-4, 26.4, z)));
-  id.force = await B.designAttach(FORCE, ps[0], connAt(ps[0], new V(-8, 26.4, 48), 6), -1, (o) => o.local([0, 8, 0]).distanceTo(new V(-16, 26.4, 64)) + 50 * (1 - o.local([0, 0, 32]).sub(o.local([0, 0, 0])).normalize().dot(new V(0, 0, 1))), 'E'); stage('Force sensor');
+  id.force = await B.designAttach(FORCE, ps[0], connAt(ps[0], new V(-8, 26.4, 48), 6), -1, (o) => o.local([0, 8, 0]).distanceTo(new V(-16, 26.4, 64)) + 50 * (1 - o.local([0, 0, 32]).sub(o.local([0, 0, 0])).normalize().dot(new V(0, 0, 1))), 'D'); stage('Force sensor');
 }
 async function distance() {
   const hp = [];
@@ -50,7 +51,7 @@ async function distance() {
   id.front = await B.designAttach(BEAM7, hp[0], connAt(hp[0], new V(16, 52, 48), 6), -1, (o) => centre(o, BEAM7).distanceTo(new V(0, 52, 48)) + 50 * (1 - Math.abs(o.axis(0).dot(new V(0, 0, 1)))));
   const sp = [];
   for (const x of [24, -24]) sp.push(await pinAt(PIN, id.front, connAt(id.front, new V(x, 52, 48), 2), new V(x, 52, 52)));
-  id.dist = await B.designAttach(DIST, sp[0], connAt(sp[0], new V(24, 52, 56), 6), -1, (o) => o.local([0, 0, 27.6]).distanceTo(new V(0, 52, 52)) + 50 * (1 - o.local([0, 0, 51.6]).sub(o.local([0, 0, 27.6])).normalize().dot(new V(0, 0, 1))), 'D'); stage('Distance sensor');
+  id.dist = await B.designAttach(DIST, sp[0], connAt(sp[0], new V(24, 52, 56), 6), -1, (o) => o.local([0, 0, 27.6]).distanceTo(new V(0, 52, 52)) + 50 * (1 - o.local([0, 0, 51.6]).sub(o.local([0, 0, 27.6])).normalize().dot(new V(0, 0, 1))), 'A'); stage('Distance sensor');
 }
 const VARIANT = window.__variant || 'rover';
 const stages = []; let mark = 0;

@@ -99,8 +99,125 @@ async function addObject(p) {
   obj.userData.id = p.id; obj.userData.dev = !!deviceOf(p.key);
   obj.position.set(...p.pos); obj.quaternion.set(...p.quat);
   obj.traverse((o) => { if (o.isMesh) o.userData.id = p.id; });
+  const dk = deviceOf(p.key);
+  if (dk && dk !== "hub") { const ex = await cableExit(p.key); obj.traverse((o) => { if (o.isMesh && ex.hide.includes(o.name)) o.visible = false; }); }
   world.add(obj); objects.set(p.id, obj);
   return obj;
+}
+
+// ---------------------------------------------------------------- cables and hub ports
+// Port sockets on the hub, hub-local mm (Y up). Seen from above with the USB end at the top:
+// A, C, E down the left side, B, D, F down the right side.
+const PORT_POS = { A: [-27.6, 26, -17.6], C: [-27.6, 26, 0], E: [-27.6, 26, 17.6], B: [27.6, 26, -17.6], D: [27.6, 26, 0], F: [27.6, 26, 17.6] };
+const exits = new Map();
+// where the cable leaves a motor/sensor (part-local), and which meshes are the loose cable + plug
+async function cableExit(key) {
+  if (exits.has(key)) return exits.get(key);
+  const o = (await loadModel(key)).clone(true); o.updateMatrixWorld(true); o.userData.dev = true;
+  const body = solidBox(o), centre = body.getCenter(new THREE.Vector3());
+  let best = null, bd = Infinity; const v = new THREE.Vector3(), hide = new Set();
+  o.traverse((m) => {
+    if (!m.isMesh) return;
+    if (m.name === "c511") {
+      hide.add("c511");
+      const a = m.geometry.attributes.position;
+      for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld); const d = body.distanceToPoint(v); if (d < bd) { bd = d; best = v.clone(); } }
+    } else if (m.name === "c47" || m.name === "c334") {
+      m.geometry.computeBoundingBox(); const c = m.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(m.matrixWorld);
+      if (body.distanceToPoint(c) > 2) hide.add(m.name); // the plug, not part of the body
+    }
+  });
+  const p = best || new THREE.Vector3(centre.x, body.max.y, centre.z);
+  const d = p.clone().sub(body.clampPoint(p, new THREE.Vector3())); if (d.length() < 0.01) d.copy(p).sub(centre); d.normalize();
+  const r = { p, d, hide: [...hide] }; exits.set(key, r); return r;
+}
+const hubPart = () => placed.find((q) => deviceOf(q.key) === "hub");
+function portWorld(port) {
+  const hub = hubPart(); if (!hub) return null;
+  const M = matrixOf(hub), q = new THREE.Quaternion(...hub.quat), [x, y, z] = PORT_POS[port];
+  return { p: new THREE.Vector3(x, y, z).applyMatrix4(M), n: new THREE.Vector3(Math.sign(x), 0, 0).applyQuaternion(q) };
+}
+function nearestFreePort(p, ex) {
+  const hub = hubPart(); if (!hub) return null;
+  const from = ex ? ex.p.clone().applyMatrix4(matrixOf(p)) : new THREE.Vector3(...p.pos);
+  const free = PORTS.filter((x) => !placed.some((q) => q !== p && q.port === x));
+  free.sort((a, b) => portWorld(a).p.distanceTo(from) - portWorld(b).p.distanceTo(from));
+  return free[0] || null;
+}
+const cableGroup = new THREE.Group(); scene.add(cableGroup);
+const portGroup = new THREE.Group(); scene.add(portGroup);
+const cableMat = new THREE.MeshStandardMaterial({ color: "#dfe3e8", roughness: 0.75 });
+const plugMat = new THREE.MeshStandardMaterial({ color: "#3b4148", roughness: 0.6 });
+const loosePlugMat = new THREE.MeshStandardMaterial({ color: "#e5484d", roughness: 0.6 });
+const labelTex = {};
+function portTexture(port, state) {
+  const k = port + state; if (labelTex[k]) return labelTex[k];
+  const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d");
+  const [bg, fg] = { free: ["#ffffff", "#1d232b"], used: ["#FAC80A", "#1d232b"], pick: ["#2d7dd2", "#ffffff"], mine: ["#2fbf71", "#ffffff"] }[state];
+  g.fillStyle = bg; g.strokeStyle = "#1d232b"; g.lineWidth = 4; g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = fg; g.font = "bold 38px system-ui, Segoe UI, Arial"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(port, 32, 34);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (labelTex[k] = t);
+}
+let cableSig = "", cableBusy = false, portPick = false; // portPick: a device is waiting to be plugged in
+async function updateCables(force) {
+  const sel = placed.find((q) => q.id === selected), selDev = sel && deviceOf(sel.key) && deviceOf(sel.key) !== "hub";
+  const step = guide && guide.steps[guide.k];
+  const sig = JSON.stringify([placed.map((q) => [q.id, q.pos, q.quat, q.port]), selected, step && step.cable ? step.port : 0]);
+  if ((!force && sig === cableSig) || cableBusy) return;
+  cableBusy = true; cableSig = sig;
+  cableGroup.clear(); portGroup.clear();
+  const hub = hubPart();
+  for (const q of placed) {
+    const dk = deviceOf(q.key); if (!dk || dk === "hub") continue;
+    const ex = await cableExit(q.key), M = matrixOf(q), qq = new THREE.Quaternion(...q.quat);
+    const p0 = ex.p.clone().applyMatrix4(M), d0 = ex.d.clone().applyQuaternion(qq);
+    const pw = q.port && hub ? portWorld(q.port) : null;
+    let pts, end, endDir;
+    if (pw) {
+      end = pw.p.clone().addScaledVector(pw.n, 5); endDir = pw.n.clone();
+      const a = p0.clone().addScaledVector(d0, 16), b = end.clone().addScaledVector(pw.n, 20).add(new THREE.Vector3(0, 8, 0));
+      const mid = a.clone().add(b).multiplyScalar(0.5).add(new THREE.Vector3(0, 10 + a.distanceTo(b) * 0.12, 0));
+      pts = [p0, a, mid, b, end];
+    } else {
+      end = p0.clone().addScaledVector(d0, 28).add(new THREE.Vector3(0, -14, 0)); endDir = end.clone().sub(p0).normalize();
+      pts = [p0, p0.clone().addScaledVector(d0, 14), end];
+    }
+    const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 1.5, 8), cableMat);
+    tube.raycast = () => {}; tube.castShadow = true; cableGroup.add(tube);
+    const plug = new THREE.Mesh(new THREE.BoxGeometry(5, 7, 10), pw ? plugMat : loosePlugMat);
+    plug.position.copy(end); plug.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), endDir); plug.raycast = () => {};
+    cableGroup.add(plug);
+  }
+  if (hub) {
+    const wanted = step && step.cable ? step.port : null;
+    for (const port of PORTS) {
+      const w = portWorld(port), user = placed.find((q) => q.port === port);
+      const state = wanted === port ? "pick" : sel && sel.port === port && selDev ? "mine" : user ? "used" : (selDev && !guide) ? "pick" : "free";
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: portTexture(port, state), depthTest: false, transparent: true }));
+      sp.position.copy(w.p).addScaledVector(w.n, 13); sp.scale.setScalar(state === "free" ? 9 : 11); sp.renderOrder = 40; sp.userData.port = port;
+      portGroup.add(sp);
+    }
+  }
+  cableBusy = false;
+}
+function portUnderPointer(e) {
+  pointerToRay(e); ray.camera = camera;
+  const h = ray.intersectObjects(portGroup.children, false)[0];
+  return h ? h.object.userData.port : null;
+}
+function plugDevice(id, port) {
+  const p = placed.find((q) => q.id === id); if (!p) return;
+  pushUndo();
+  const other = placed.find((q) => q.port === port && q.id !== id);
+  if (other) { other.port = null; toast(`The ${deviceOf(other.key)} (#${other.id}) was unplugged from port ${port} — plug it in somewhere else.`); }
+  p.port = port; refresh(); select(id);
+}
+// summary of what is plugged in where, for coding and missions
+function portMap() {
+  const m = {};
+  for (const q of placed) if (q.port && deviceOf(q.key) !== "hub") m[q.port] = { device: deviceOf(q.key), part: q.key, id: q.id };
+  return m;
 }
 
 // ---------------------------------------------------------------- parts bin
@@ -115,7 +232,7 @@ function renderBin() {
   const list = DATA.parts.filter((p) => (query || catFilter === "All parts" || p.cat === catFilter) && (!query || (p.name + p.colour + p.bricklink).toLowerCase().includes(query)));
   $("#bin").innerHTML = list.map((p) => {
     const left = remaining(p.key);
-    const need = guide && guide.steps[guide.k] && guide.steps[guide.k].key === p.key;
+    const need = guide && guide.steps[guide.k] && !guide.steps[guide.k].cable && guide.steps[guide.k].key === p.key;
     return `<button class="pc ${left ? "" : "out"} ${need ? "need" : ""}" data-key="${p.key}" ${left ? "" : "disabled"} title="${esc(p.name)} (${esc(p.colour)})">
       <img alt="" src="${thumbs.get(p.key) || ""}" data-thumb="${p.key}"><span class="left">${left}/${p.qty}</span><span class="pn">${esc(p.name)}</span></button>`;
   }).join("") || `<p class="empty">No parts match.</p>`;
@@ -304,7 +421,7 @@ async function placeGhost() {
     port: g.moving ? g.moving.port : null, base: g.baseQ.toArray().map(r6), idx: g.target ? g.target.k : 0,
     att: g.target ? { id: g.target.id, point: g.target.point.map(r2), normal: g.target.normal.map(r6) } : null };
   const dev = deviceOf(p.key);
-  if (!g.moving && dev && dev !== "hub") { const free = PORTS.find((x) => !placed.some((q) => q.port === x)); p.port = free || null; }
+  if (!g.moving && dev && dev !== "hub") p.port = nearestFreePort(p, await cableExit(p.key));
   placed.push(p);
   await addObject(p);
   recordLinks(p);
@@ -469,6 +586,9 @@ function select(id) {
   $("#sel").hidden = false;
   $("#selname").textContent = info.name;
   $("#selinfo").textContent = `${info.colour} · ${n} connection${n === 1 ? "" : "s"}`;
+  const dk = deviceOf(p.key), isDev = dk && dk !== "hub";
+  $("#plug").hidden = !isDev;
+  if (isDev) $("#plugbtns").innerHTML = PORTS.map((x) => { const u = placed.find((q) => q.port === x && q.id !== id); return `<button data-port="${x}" class="${p.port === x ? "on" : ""}" title="${u ? `Used by ${esc(deviceOf(u.key))} #${u.id}` : "Free"}">${x}${u ? "•" : ""}</button>`; }).join("") + `<button data-port="" title="Unplug">✕</button>`;
   if (!ghost) setHint("Drag the yellow <b>arrow</b> to lift it (and what's attached) · drag a coloured <b>ring</b> to turn it · <b>scroll</b> over it for other ways it fits · <b>drag the part</b> to move it · right-click to deselect");
 }
 function removePart(id) {
@@ -544,7 +664,7 @@ async function mirrorSelected() {
       const np = { id: nextId++, key: q.key, pos: best.o.t.toArray().map(r2), quat: best.o.q.toArray().map(r6), port: null, base: base.toArray().map(r6), idx: best.k,
         att: { id: best.tid, point: point.toArray().map(r2), normal: normal.toArray().map(r6) } };
       const dev = deviceOf(np.key);
-      if (dev && dev !== "hub") np.port = PORTS.find((x) => !placed.some((z) => z.port === x)) || null;
+      if (dev && dev !== "hub") np.port = nearestFreePort(np, await cableExit(np.key));
       placed.push(np); await addObject(np); recordLinks(np); idMap.set(q.id, np.id); made++;
     }
     if (!rootFailed) {
@@ -561,6 +681,7 @@ async function mirrorSelected() {
   toast("Couldn't find a matching spot on the other side of the hub.");
 }
 const addAnother = () => { const p = placed.find((x) => x.id === selected); if (!p) return; if (remaining(p.key) > 0) startPlacing(p.key, new THREE.Quaternion(...(p.base || p.quat))); else toast("None of that part left in the set."); };
+$("#plugbtns").addEventListener("click", (e) => { const b = e.target.closest("[data-port]"); if (!b || selected == null) return; if (b.dataset.port) plugDevice(selected, b.dataset.port); else { const p = placed.find((q) => q.id === selected); if (p) { pushUndo(); p.port = null; refresh(); select(p.id); } } });
 for (const [sel, fn] of [["#del", () => removePart(selected)], ["#sb-del", () => removePart(selected)], ["#dup", addAnother], ["#sb-dup", addAnother],
   ["#move", () => selected != null && pickUp(selected)], ["#sb-next", () => cycleSelected(1)], ["#mirror", mirrorSelected], ["#sb-mirror", mirrorSelected]])
   $(sel).addEventListener("click", fn);
@@ -571,7 +692,9 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointerdown", (e) => {
   lastPointer = e;
   press = { x: e.clientX, y: e.clientY, button: e.button, kind: "empty", moved: false };
-  if (e.button !== 0 || ghost || guide) return;
+  if (e.button !== 0 || ghost) return;
+  if (portUnderPointer(e)) { press.kind = "port"; return; } // port letters on the hub win over rings and parts
+  if (guide) return;
   pointerToRay(e);
   const partHit = ray.intersectObjects([...objects.values()], true)[0];
   if (gizmo.visible && ray.intersectObjects(lift.children, false).length) {
@@ -634,9 +757,26 @@ canvas.addEventListener("pointerup", async (e) => {
   if (pr.button !== 0) return;
   if (pr.carrying) { updateGhost(); if (!(await placeGhost())) { /* keep carrying until a click places it */ } return; }
   if (pr.kind === "lift") { if (pr.applied === 0) undoStack.pop(); else { for (const id of pr.ids) recordLinks(placed.find((x) => x.id === id)); refresh(); select(selected); } return; }
+  if (pr.kind === "port" && click && !ghost) {
+    const port = portUnderPointer(e); if (!port) return;
+    if (guide) { guideCable(port); return; }
+    const sp = placed.find((q) => q.id === selected);
+    if (sp && deviceOf(sp.key) && deviceOf(sp.key) !== "hub") { plugDevice(sp.id, port); return; }
+    const user = placed.find((q) => q.port === port);
+    if (user) { select(user.id); toast(`Port ${port}: ${deviceOf(user.key)} #${user.id}.`); } else toast(`Port ${port} is free. Click a motor or sensor first, then click a port to plug it in.`);
+    return;
+  }
   if (!click || pr.kind === "ring") return;
   if (ghost) { updateGhost(); await placeGhost(); return; }
-  if (guide) return;
+  const port = portUnderPointer(e);
+  if (guide) { if (port) guideCable(port); return; }
+  if (port) {
+    const sp = placed.find((q) => q.id === selected);
+    if (sp && deviceOf(sp.key) && deviceOf(sp.key) !== "hub") { plugDevice(sp.id, port); return; }
+    const user = placed.find((q) => q.port === port);
+    if (user) { select(user.id); toast(`Port ${port}: ${deviceOf(user.key)} #${user.id}.`); } else toast(`Port ${port} is free. Click a motor or sensor first, then click a port to plug it in.`);
+    return;
+  }
   pointerToRay(e);
   const h = ray.intersectObjects([...objects.values()], true)[0];
   select(h ? h.object.userData.id : null);
@@ -693,7 +833,7 @@ $("#undo").addEventListener("click", undo); $("#redo").addEventListener("click",
 $("#new").addEventListener("click", async () => { if (placed.length && !(await ask("Start a new robot? Your current build will be cleared (you can still undo)."))) return; pushUndo(); await restore(JSON.stringify({ placed: [], links: [], nextId: 1 })); });
 $("#save").addEventListener("click", () => {
   const name = ($("#robotname").value || "my-robot").trim();
-  const blob = new Blob([JSON.stringify({ app: "spike-sim-builder", version: 1, set: "45678", name, savedAt: new Date().toISOString(), placed, links, nextId }, null, 1)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({ app: "spike-sim-builder", version: 1, set: "45678", name, savedAt: new Date().toISOString(), ports: portMap(), placed, links, nextId }, null, 1)], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${name.replace(/[^\w-]+/g, "_")}.spikebuild.json`; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast("Saved. Keep this file to keep working on your robot.");
@@ -776,9 +916,10 @@ $("#frame").addEventListener("click", frameAll);
 $("#helpbtn").addEventListener("click", () => ($("#help").hidden = !$("#help").hidden));
 $("#expansion").addEventListener("change", (e) => { e.target.checked = false; toast("The Expansion Set will be added in a later version."); });
 
+let frameNo = 0;
 (function loop() {
   if (camTween) { const t = Math.min((performance.now() - camTween.t0) / 650, 1), e = t * (2 - t); camera.position.lerpVectors(camTween.fromP, camTween.toP, e); controls.target.lerpVectors(camTween.fromT, camTween.toT, e); if (t >= 1) camTween = null; }
-  controls.update(); grid.visible = camera.position.y > 0; placeGizmo(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+  controls.update(); if ((frameNo = (frameNo + 1) % 12) === 0) updateCables(); grid.visible = camera.position.y > 0; placeGizmo(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 
 // restore autosave
 try {
@@ -806,7 +947,10 @@ async function startModel(mid) {
   cancelPlacing(); select(null); $("#ext").hidden = true;
   pushUndo(); await restore(JSON.stringify({ placed: [], links: [], nextId: 1 }));
   $("#robotname").value = m.name;
-  guide = { m, steps: data.steps, k: 0, helped: new Set(), target: null };
+  // after each motor/sensor comes a cable step: plug it into its port
+  const steps = [];
+  data.steps.forEach((st, i) => { steps.push({ ...st, pi: i }); if (st.port) steps.push({ cable: true, port: st.port, pi: i, key: st.key, stage: st.stage }); });
+  guide = { m, steps, k: 0, helped: new Set(), target: null };
   $("#guide").hidden = false; $("#g-body").hidden = false; $("#g-done").hidden = true;
   catFilter = "All parts"; $("#cats").value = "All parts"; query = ""; $("#find").value = "";
   await showStep();
@@ -815,8 +959,8 @@ function stepTip(s, k) {
   const name = PART[s.key].name;
   if (k === 0) return "Pick it from the bin, then click on the blue outline. The robot sits on a stand while you build.";
   if (/^Technic, Pin|Axle 1L with Pin/.test(name)) return "Push it into the hole shown in blue.";
-  if (/Electric, Motor/.test(name)) return `Push it onto the pins, matching the blue outline. Plug it into port ${s.port}.`;
-  if (/Sensor/.test(name)) return `Fit it where the blue outline is. Plug it into port ${s.port}.`;
+  if (/Electric, Motor/.test(name)) return "Push it onto the pins, matching the blue outline. Next you'll plug in its cable.";
+  if (/Sensor/.test(name)) return "Fit it where the blue outline is. Next you'll plug in its cable.";
   return "Fit it where the blue outline is.";
 }
 async function showStep() {
@@ -826,6 +970,20 @@ async function showStep() {
   $("#g-bar").style.width = `${(k / n) * 100}%`;
   if (k >= n) return finishModel();
   const s = steps[k], info = PART[s.key];
+  if (s.cable) {
+    $("#g-step").textContent = `Step ${k + 1} of ${n}${s.stage ? ` · ${s.stage}` : ""}`;
+    $("#g-name").textContent = `Cable: ${deviceOf(s.key)} → port ${s.port}`;
+    $("#g-img").src = thumbs.get(s.key) || "";
+    $("#g-tip").textContent = `Click port ${s.port} on the hub (the blue letter) to plug the ${deviceOf(s.key)}'s cable in. Your code will use port ${s.port} for it.`;
+    $("#g-status").textContent = ""; $("#g-status").className = "gstatus"; $("#g-back").disabled = false;
+    renderBin(); updateCables(true);
+    setHint(`Step ${k + 1}: plug the cable into <b>port ${s.port}</b> — click the blue <b>${s.port}</b> on the hub`);
+    const w = portWorld(s.port);
+    if (w) { const all = new THREE.Box3(); for (const o of objects.values()) all.union(solidBox(o)); const size = Math.max(all.getSize(new THREE.Vector3()).length() / 2, 70);
+      const dir = w.n.clone().add(new THREE.Vector3(0, 0.9, 0)).normalize(); const to = all.getCenter(new THREE.Vector3()).lerp(w.p, 0.5);
+      camTween = { t0: performance.now(), fromP: camera.position.clone(), fromT: controls.target.clone(), toP: to.clone().add(dir.multiplyScalar(size * 3)), toT: to }; }
+    return;
+  }
   const t = (await loadModel(s.key)).clone(true);
   t.traverse((o) => { if (o.isMesh) { o.material = targetMat; o.castShadow = false; o.raycast = () => {}; o.renderOrder = 12; } });
   t.position.fromArray(s.pos); t.quaternion.fromArray(s.quat); t.userData.dev = !!deviceOf(s.key);
@@ -858,6 +1016,7 @@ function guideUpdate(g) {
   // true = handled (the held part is shown on the outline)
   const s = guide.steps[guide.k]; if (!s) return false;
   const st = $("#g-status");
+  if (s.cable) { st.className = "gstatus"; st.textContent = `This step is a cable: put the part back (right-click) and click port ${s.port} on the hub.`; g.guideOK = false; return false; }
   if (g.key !== s.key) { st.className = "gstatus"; st.textContent = `That's not the part for this step — look for the ${PART[s.key].name}.`; g.guideOK = false; return false; }
   const tc = solidBox(guide.target).getCenter(new THREE.Vector3()).project(camera), rc = canvas.getBoundingClientRect();
   const px = ((tc.x + 1) / 2) * rc.width + rc.left, py = ((1 - tc.y) / 2) * rc.height + rc.top;
@@ -874,10 +1033,11 @@ function guideUpdate(g) {
 }
 async function guidePlace(forced) {
   const s = guide.steps[guide.k]; if (!s) return false;
+  if (s.cable) { if (forced) return guideCable(s.port, true); toast(`This step is a cable — click port ${s.port} on the hub.`); return false; }
   if (!forced && !(ghost && ghost.guideOK)) { toast(ghost && ghost.key !== s.key ? `This step needs the ${PART[s.key].name}.` : "Move it onto the blue outline, then click."); return false; }
   if (remaining(s.key) <= 0) { toast("None of that part left in the set."); return false; }
   pushUndo();
-  const p = { id: nextId++, key: s.key, pos: s.pos.slice(), quat: s.quat.slice(), port: s.port || null, base: s.quat.slice(), idx: 0, att: null };
+  const p = { id: nextId++, key: s.key, pos: s.pos.slice(), quat: s.quat.slice(), port: null, base: s.quat.slice(), idx: 0, att: null };
   placed.push(p); await addObject(p); recordLinks(p);
   // remember what it is fixed to, so it can be turned or mirrored later
   const par = s.parent != null ? placed[s.parent] : null;
@@ -890,16 +1050,27 @@ async function guidePlace(forced) {
   guide.k++; await showStep();
   return true;
 }
+async function guideCable(port, forced) {
+  const s = guide && guide.steps[guide.k]; if (!s) return false;
+  if (!s.cable) { toast("Put this part in first — the blue outline shows where."); return false; }
+  if (port !== s.port && !forced) { toast(`That's port ${port}. This cable goes into port ${s.port}.`); return false; }
+  placed[s.pi].port = s.port;
+  if (forced) guide.helped.add(guide.k); else guide.helped.delete(guide.k);
+  refresh(); guide.k++; await showStep();
+  return true;
+}
 async function guideBack() {
   if (!guide || guide.k === 0) return;
   cancelPlacing(false);
+  const prev = guide.steps[guide.k - 1];
+  if (prev.cable) { placed[prev.pi].port = null; guide.k--; guide.helped.delete(guide.k); refresh(); await showStep(); return; }
   const last = placed[placed.length - 1];
   if (last) { placed = placed.filter((x) => x !== last); links = links.filter(([a, b]) => a[0] !== last.id && b[0] !== last.id); const o = objects.get(last.id); if (o) world.remove(o); objects.delete(last.id); nextId = last.id; }
   guide.k--; guide.helped.delete(guide.k); refresh(); await showStep();
 }
 function finishModel() {
   $("#g-body").hidden = true; $("#g-done").hidden = false; $("#g-bar").style.width = "100%";
-  $("#g-step").textContent = `${guide.m.name} · ${guide.steps.length} parts`;
+  $("#g-step").textContent = `${guide.m.name} · ${placed.length} parts`;
   const ports = Object.entries(guide.m.ports).map(([k, v]) => `${k} = ${v}`).join(", ");
   $("#g-donetxt").innerHTML = `Ports: ${esc(ports)}.${guide.helped.size ? ` You had help with ${guide.helped.size} of ${guide.steps.length} steps.` : " You did every step yourself!"} Now build it for real with your SPIKE Prime set.`;
   setHint(`Finished! Test it, change it${guide.m.extension ? " for the challenge" : ""}, or save it.`);
@@ -940,7 +1111,22 @@ $("#g-help").addEventListener("click", () => guidePlace(true));
 $("#g-exit").addEventListener("click", async () => { if (await ask("Stop building this model? The parts you've placed stay.")) exitGuide(false); });
 $("#g-modify").addEventListener("click", () => exitGuide(true));
 $("#g-save").addEventListener("click", () => $("#save").click());
-$("#g-test").addEventListener("click", () => { try { localStorage.setItem("spike-sim-robot-for-missions", JSON.stringify({ name: $("#robotname").value, placed, links })); } catch {} toast("Missions are the next part of the simulator. Your robot is saved and ready for them."); });
+// hand the robot (parts, connections and which device is on which port) to the missions
+function sendToMissions() {
+  const hub = hubPart(), devs = placed.filter((q) => deviceOf(q.key) && deviceOf(q.key) !== "hub");
+  const problems = [];
+  if (!hub) problems.push("there's no hub");
+  const loose = devs.filter((q) => !q.port); if (loose.length) problems.push(`${loose.length} motor/sensor cable${loose.length > 1 ? "s aren't" : " isn't"} plugged in`);
+  if (groups().length > 1) problems.push("some parts are loose");
+  if (problems.length) { toast(`Fix this first: ${problems.join(", ")}.`); return false; }
+  const name = ($("#robotname").value || "my-robot").trim();
+  try { localStorage.setItem("spike-sim-robot-for-missions", JSON.stringify({ app: "spike-sim-builder", version: 1, name, savedAt: new Date().toISOString(), ports: portMap(), placed, links, nextId })); } catch {}
+  const pm = portMap();
+  toast(`Ready for missions: ${Object.keys(pm).sort().map((k) => `${k} = ${pm[k].device}`).join(", ")}. Missions are the next part of the simulator — also press Save to keep the file.`);
+  return true;
+}
+$("#g-test").addEventListener("click", sendToMissions);
+$("#to-missions").addEventListener("click", sendToMissions);
 $("#ext-check").addEventListener("click", checkSumo);
 
 // ---------------------------------------------------------------- design helpers (used to author the model library)
@@ -980,7 +1166,7 @@ const worldMid = (id, i) => { const p = placed.find((x) => x.id === id), c = PAR
 const boxOf = (id) => solidBox(objects.get(id));
 
 // test hooks (used by automated checks)
-window.__builder = { get placed() { return placed; }, get links() { return links; }, PART, startPlacing, placeGhost, updateGhost, groups, matrixOf, rotateSelected, cycleSelected, pickUp, mirrorSelected, startModel, get guide() { return guide; }, guideTargetScreen: () => { if (!guide || !guide.target) return null; const v = solidBox(guide.target).getCenter(new THREE.Vector3()).project(camera), rc = canvas.getBoundingClientRect(); return [rc.left + ((v.x + 1) / 2) * rc.width, rc.top + ((1 - v.y) / 2) * rc.height, guide.k, guide.steps.length, guide.steps[guide.k].key]; }, guidePlace, guideBack, checkSumo, exitGuide, designPlace, designAttach, designClashes, worldMid, boxOf, recordLinks, refresh, snapshot, restore, settleOnFloor, liftRobot, putOnFloor, lift, select, get selected() { return selected; }, gizmo,
+window.__builder = { get placed() { return placed; }, get links() { return links; }, PART, startPlacing, placeGhost, updateGhost, groups, matrixOf, rotateSelected, cycleSelected, pickUp, mirrorSelected, startModel, get guide() { return guide; }, guideCable, portMap, sendToMissions, portWorld, plugDevice, updateCables, portScreen: (port) => { const w = portWorld(port); if (!w) return null; const v = w.p.clone().addScaledVector(w.n, 13).project(camera), rc = canvas.getBoundingClientRect(); return [rc.left + ((v.x + 1) / 2) * rc.width, rc.top + ((1 - v.y) / 2) * rc.height]; }, guideTargetScreen: () => { if (!guide || !guide.target) return null; const v = solidBox(guide.target).getCenter(new THREE.Vector3()).project(camera), rc = canvas.getBoundingClientRect(); return [rc.left + ((v.x + 1) / 2) * rc.width, rc.top + ((1 - v.y) / 2) * rc.height, guide.k, guide.steps.length, guide.steps[guide.k].key]; }, guidePlace, guideBack, checkSumo, exitGuide, designPlace, designAttach, designClashes, worldMid, boxOf, recordLinks, refresh, snapshot, restore, settleOnFloor, liftRobot, putOnFloor, lift, select, get selected() { return selected; }, gizmo,
   get press() { return press; },
   pickAt: (x, y) => { pointerToRay({ clientX: x, clientY: y }); const h = ray.intersectObjects([...objects.values()], true)[0]; return h ? h.object.userData.id : null; },
   setPointer: (x, y) => { lastPointer = { clientX: x, clientY: y }; updateGhost(); }, get ghost() { return ghost; }, camera, controls, frameAll, objects, V3: THREE.Vector3 };
