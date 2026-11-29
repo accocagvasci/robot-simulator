@@ -10,8 +10,8 @@ THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const $ = (s) => document.querySelector(s);
-const PARTS_URL = window.SPIKE_PARTS_URL || "../parts/";
-const ROBOTS_URL = window.SPIKE_ROBOTS_URL || "../robots/";
+const PARTS_URL = window.SPIKE_PARTS_URL ?? "../parts/";
+const ROBOTS_URL = window.SPIKE_ROBOTS_URL ?? "../robots/";
 let LIB = null, guide = null, camTween = null; // build-along state (see below)
 const DEVICES = { "45601": "hub", "54675": "large motor", "54696": "medium motor", "37308": "colour sensor", "37316": "distance sensor", "37312": "force sensor" };
 const deviceOf = (key) => { const k = Object.keys(DEVICES).find((d) => key.startsWith(d)); return k ? DEVICES[k] : null; };
@@ -1123,11 +1123,11 @@ function sendToMissions() {
   try { localStorage.setItem("spike-sim-robot-for-missions", JSON.stringify({ app: "spike-sim-builder", version: 1, name, savedAt: new Date().toISOString(), ports: portMap(), placed, links, nextId })); } catch {}
   const pm = portMap();
   toast(`Ready: ${Object.keys(pm).sort().map((k) => `${k} = ${pm[k].device}`).join(", ")}. Opening the coding page…`);
-  setTimeout(() => { location.href = CODE_URL + "?robot=mine"; }, 900);
+  setTimeout(() => { if (window.SPIKE_GO) window.SPIKE_GO("code", "mine"); else location.href = CODE_URL + "?robot=mine"; }, 900);
   return true;
 }
-const CODE_URL = window.SPIKE_CODE_URL || "../code/index.html";
-$("#tocode").addEventListener("click", () => { if (!placed.length) { location.href = CODE_URL; return; } sendToMissions(); });
+const CODE_URL = window.SPIKE_CODE_URL ?? "../code/index.html";
+$("#tocode").addEventListener("click", () => { if (!placed.length) { if (window.SPIKE_GO) window.SPIKE_GO("code"); else location.href = CODE_URL; return; } sendToMissions(); });
 $("#g-test").addEventListener("click", sendToMissions);
 $("#to-missions").addEventListener("click", sendToMissions);
 $("#ext-check").addEventListener("click", checkSumo);
@@ -1173,3 +1173,6 @@ window.__builder = { get placed() { return placed; }, get links() { return links
   get press() { return press; },
   pickAt: (x, y) => { pointerToRay({ clientX: x, clientY: y }); const h = ray.intersectObjects([...objects.values()], true)[0]; return h ? h.object.userData.id : null; },
   setPointer: (x, y) => { lastPointer = { clientX: x, clientY: y }; updateGhost(); }, get ghost() { return ghost; }, camera, controls, frameAll, objects, V3: THREE.Vector3 };
+
+// opened from the welcome page with "Follow a model step by step"
+if (new URLSearchParams(location.search).get("models") === "1" || window.SPIKE_OPEN === "models") openLibrary();

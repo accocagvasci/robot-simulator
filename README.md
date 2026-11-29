@@ -108,6 +108,20 @@ Checked: "move forward 20 cm" on the Driving Base travels 200 mm straight; Line 
 and follows the whole loop (mean 2.6 cm from the line); Wall Explorer stops 9.5 cm from the box with
 "closer than 10 cm"; Bumper Bot stops when its force sensor touches the box.
 
+
+### Welcome page, single file, credits
+
+- `index.html` is the welcome page: title, the four steps (Build → Plug in → Code & test → Build it for
+  real), mouse tips, how to save work for Compass, and buttons to follow a model, build your own, or code.
+  Builder and coding pages have a ⌂ Home button.
+- **Offline single file**: `dist/SPIKE-Prime-Simulator.html` (~17 MB) holds the welcome page, builder,
+  coding page, every part, the robot models and the editor images; it opens by double-click in Edge or
+  Chrome with no server. Rebuild with `python3 tools/build_single.py [--author "…"]` after changing the
+  bundles. Linked from the welcome page.
+- **About / credits** panel on every page (LDraw CC BY, LDCad shadow library CC BY-SA, Blockly
+  Apache-2.0, three.js MIT, LEGO trademark note), from `tools/about.html` via `tools/apply_about.py`.
+  The author line is set with `window.SPIKE_AUTHOR` in that file (empty = no line).
+
 ## Credits
 
 - Blockly (Apache-2.0) for the word-block editor. and licences

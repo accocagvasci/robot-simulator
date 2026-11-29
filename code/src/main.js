@@ -8,8 +8,8 @@ import { HELP, GROUPS, exampleProgram } from "./help.js";
 import { Sim, makeApi, buildRobot, drawMat, OBSTACLES, FIELD, deviceOf, Stop } from "./sim.js";
 
 const $ = (s) => document.querySelector(s);
-const PARTS_URL = window.SPIKE_PARTS_URL || "../parts/";
-const ROBOTS_URL = window.SPIKE_ROBOTS_URL || "../robots/";
+const PARTS_URL = window.SPIKE_PARTS_URL ?? "../parts/";
+const ROBOTS_URL = window.SPIKE_ROBOTS_URL ?? "../robots/";
 const DATA = await (await fetch(PARTS_URL + "parts.json")).json();
 const PART = Object.fromEntries(DATA.parts.map((p) => [p.key, p]));
 const loader = new GLTFLoader(), cache = new Map();
@@ -182,7 +182,7 @@ const theme = Blockly.Theme.defineTheme("spike", {
   componentStyles: { workspaceBackgroundColour: "#f6f7f9", flyoutBackgroundColour: "#eceff3", flyoutOpacity: 1, scrollbarColour: "#c3c9d1" },
   fontStyle: { family: "Inter, Segoe UI, Arial, sans-serif", weight: "600", size: 11 },
 });
-const ws = Blockly.inject("blockly", { media: (window.SPIKE_CODE_MEDIA || "./media/"), toolbox: toolbox(), renderer: "zelos", theme, trashcan: true, zoom: { controls: true, wheel: true, startScale: 0.78 }, move: { scrollbars: true, drag: true, wheel: false }, sounds: false });
+const ws = Blockly.inject("blockly", { media: (window.SPIKE_CODE_MEDIA ?? "./media/"), toolbox: toolbox(), renderer: "zelos", theme, trashcan: true, zoom: { controls: true, wheel: true, startScale: 0.78 }, move: { scrollbars: true, drag: true, wheel: false }, sounds: false });
 function defaultProgram() {
   const pair = Object.keys(robotPorts).filter((p) => /motor/.test(robotPorts[p])).slice(0, 2).join("+") || "A+B";
   return { blocks: { languageVersion: 0, blocks: [{ type: "spike_when_start", x: 40, y: 40, next: { block: { type: "spike_move_pair", fields: { PAIR: pair }, next: { block: { type: "spike_move_for", fields: { DIR: "fwd", UNIT: "cm" }, inputs: { AMOUNT: { shadow: { type: "math_number", fields: { NUM: 20 } } } },
@@ -251,7 +251,7 @@ function openHelp(type) {
   $("#bh-what").textContent = h[0];
   $("#bh-tip").hidden = !h[2]; $("#bh-tip").textContent = h[2] ? `Tip: ${h[2]}` : "";
   $("#bhelp").hidden = false;
-  if (!exWs) exWs = Blockly.inject("exws", { media: (window.SPIKE_CODE_MEDIA || "./media/"), readOnly: true, renderer: "zelos", theme, scrollbars: true, zoom: { startScale: 0.8 }, sounds: false });
+  if (!exWs) exWs = Blockly.inject("exws", { media: (window.SPIKE_CODE_MEDIA ?? "./media/"), readOnly: true, renderer: "zelos", theme, scrollbars: true, zoom: { startScale: 0.8 }, sounds: false });
   exWs.clear(); Blockly.serialization.workspaces.load(exampleProgram(type), exWs);
   setTimeout(() => { Blockly.svgResize(exWs); exWs.zoomToFit(); if (exWs.getScale() > 0.9) exWs.setScale(0.9); exWs.scrollCenter(); }, 30);
   $("#expy").textContent = toPython(exWs, { pair: pairGuess() });
@@ -351,12 +351,13 @@ let last = performance.now();
 })(last);
 
 // ---------------------------------------------------------------- start up
-const wantMine = new URLSearchParams(location.search).get("robot") === "mine";
+const wantMine = new URLSearchParams(location.search).get("robot") === "mine" || window.SPIKE_ROBOT === "mine";
 const saved = wantMine ? "mine" : localStorage.getItem("spike-sim-code-robot");
 const mine = await fillRobotMenu(saved);
 await chooseRobot($("#robotsel").value);
 try { const s = JSON.parse(localStorage.getItem("spike-sim-code") || "null"); if (s && s.blocks && s.blocks.blocks && s.blocks.blocks.length) loadProgram(s); else loadProgram(defaultProgram()); } catch { loadProgram(defaultProgram()); }
 renderHub(); resize(); view("3d");
 $("#loading").remove();
-$("#tobuilder").href = window.SPIKE_BUILDER_URL || "../builder/index.html";
+$("#tobuilder").href = window.SPIKE_BUILDER_URL ?? "../builder/index.html";
+if (window.SPIKE_GO) $("#tobuilder").addEventListener("click", (e) => { e.preventDefault(); window.SPIKE_GO("builder"); });
 window.__code = { openHelp, showHelpBar, camDist: () => Math.round(camera.position.distanceTo(controls.target)), robotScreen: () => { const v = sim.robot.group.position.clone(); v.y = 40; v.project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }, ws, sim, Blockly, runProgram, stopProgram, toPython: () => toPython(ws, { pair: pairGuess() }), toJS: () => toJS(ws), loadProgram, chooseRobot, robotPorts, view };

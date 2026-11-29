@@ -103,14 +103,14 @@
 <body>
 <div id="app">
   <header>
-    <h1>SPIKE Prime builder</h1>
+    <a id="tohome" href="../index.html" title="Back to the welcome page"><button>⌂ Home</button></a><h1>SPIKE Prime builder</h1>
     <input id="robotname" placeholder="Robot name" aria-label="Robot name" />
     <button id="models" class="primary">Build a model</button><button id="new">New</button><button id="open">Open…</button><button id="save">Save</button>
     <input id="file" type="file" accept=".json,application/json" hidden />
     <button id="undo" title="Undo (Ctrl+Z)">↶ Undo</button><button id="redo" title="Redo (Ctrl+Y)">↷ Redo</button>
     <span class="sp"></span>
     <label class="sw"><input type="checkbox" id="expansion" /> Expansion Set</label>
-    <button id="tocode" class="primary" title="Code your robot and test it on the field">Code it ▶</button><button id="helpbtn">How to build</button>
+    <button id="tocode" class="primary" title="Code your robot and test it on the field">Code it ▶</button><button id="helpbtn">How to build</button><button id="aboutbtn" title="Credits and about">About</button>
   </header>
   <aside>
     <div class="binhead">
@@ -199,5 +199,33 @@
   <button onclick="this.closest('.modal').hidden=true">Got it</button>
 </div></div>
 <script type="module" src="builder.bundle.js"></script>
+<!-- ABOUT:START (generated from tools/about.html by tools/apply_about.py — edit there) -->
+<style>#about{position:fixed;inset:0;background:rgba(20,24,30,.45);display:grid;place-items:center;z-index:300} #about[hidden]{display:none}</style>
+<div id="about" hidden onclick="if(event.target===this)this.hidden=true"><div style="background:#fff;border-radius:14px;max-width:640px;width:92vw;max-height:86vh;overflow:auto;padding:18px 22px;box-shadow:0 10px 40px rgba(0,0,0,.25);font-size:14px;line-height:1.5">
+  <h2 style="margin:0 0 6px;font-size:20px">About the SPIKE Prime simulator</h2>
+  <p style="margin:0 0 8px">Build a robot from the parts in one LEGO® Education SPIKE™ Prime set (45678), code it with SPIKE-style word blocks, and test it on a virtual field before building it for real.</p>
+  <p id="about-author" style="margin:0 0 8px;font-weight:600" hidden></p>
+  <h3 style="margin:12px 0 4px;font-size:15px">Credits</h3>
+  <ul style="margin:0;padding-left:18px">
+    <li>Part models: <b>LDraw™ Parts Library</b> (ldraw.org), licensed CC BY 2.0 / CC BY 4.0, by the LDraw part authors.</li>
+    <li>Connection data: <b>LDCad Shadow Library</b> by Roland Melkert and contributors, licensed CC BY-SA 4.0.</li>
+    <li>Block editor: <b>Blockly</b> by Google and contributors, Apache License 2.0.</li>
+    <li>3D graphics: <b>three.js</b> and <b>three-mesh-bvh</b>, MIT License.</li>
+  </ul>
+  <p style="margin:10px 0 0;font-size:12.5px;color:#5f6977">LEGO®, the LEGO logo, SPIKE™ and the SPIKE logo are trademarks of the LEGO Group. This is an independent classroom tool; it is not made, sponsored or endorsed by the LEGO Group. The robot models in it are original designs that use only parts from the SPIKE Prime set.</p>
+  <button onclick="document.getElementById('about').hidden=true" style="margin-top:12px">Close</button>
+</div></div>
+<script>
+  // Who made it: leave empty for no author line.
+  window.SPIKE_AUTHOR = window.SPIKE_AUTHOR || "";
+  (function () {
+    var a = document.getElementById("about-author");
+    if (window.SPIKE_AUTHOR) { a.textContent = window.SPIKE_AUTHOR; a.hidden = false; }
+    var b = document.getElementById("aboutbtn"); if (b) b.onclick = function () { document.getElementById("about").hidden = false; };
+    var h = document.getElementById("tohome");
+    if (h) { if (window.SPIKE_HOME_URL) h.href = window.SPIKE_HOME_URL; if (window.SPIKE_GO) h.onclick = function (e) { e.preventDefault(); window.SPIKE_GO("home"); }; }
+  })();
+</script>
+<!-- ABOUT:END -->
 </body>
 </html>
