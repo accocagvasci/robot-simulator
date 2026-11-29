@@ -91,7 +91,7 @@
   <main>
     <canvas id="stage" aria-label="3D build area"></canvas>
     <div class="float" id="tools"><button id="frame">Fit view</button><button id="v-front">Front</button><button id="v-side">Side</button><button id="v-top">Top</button><button id="v-iso">3D</button><button id="v-below">Below</button><span class="sep"></span><button id="lift-all" title="Raise the whole robot so you can build underneath">Lift robot ↑</button><button id="floor-all" title="Lower everything onto the floor">Put on floor ↓</button></div>
-    <div id="selbar" hidden><button id="sb-next" title="Scroll over the part">Another way ⟳</button><button id="sb-dup">Add another</button><button id="sb-del">Remove</button></div>
+    <div id="selbar" hidden><button id="sb-next" title="Scroll over the part">Another way ⟳</button><button id="sb-mirror" title="Copy it to the other side of the hub (M)">Mirror ⇄</button><button id="sb-dup">Add another</button><button id="sb-del">Remove</button></div>
     <div class="float" id="placebar" hidden>
       <button id="bt-next" title="Scroll">Another way ⟳</button><button id="bt-cancel" title="Right-click">Cancel</button>
       <span id="snapinfo"></span>
@@ -102,7 +102,7 @@
     <section id="sel" class="card" hidden>
       <h2>Selected part</h2>
       <div id="selname"></div><div id="selinfo"></div>
-      <div class="row"><button id="move">Move</button><button id="dup">Add another</button><button id="del">Remove</button></div>
+      <div class="row"><button id="move">Move</button><button id="mirror">Mirror ⇄</button><button id="dup">Add another</button><button id="del">Remove</button></div>
     </section>
     <section>
       <h2>Ports</h2>
@@ -126,6 +126,7 @@
     <li><b>Scroll</b> to see the other ways it fits, then <b>click</b> to place it. <b>Right-click</b> cancels.</li>
     <li>A placed part stays selected with three coloured <b>rings</b>. <b>Drag a ring</b> to turn the part a quarter-turn at a time — it stays attached. <b>Scroll over the part</b> for other ways it fits. <b>Drag the part</b> to move it.</li>
     <li><b>Building underneath:</b> drag the yellow <b>arrow</b> on a selected part to lift it and everything connected to it, or press <b>Lift robot ↑</b>. Press <b>Below</b> (or turn the view) to look underneath and add parts there. <b>Put on floor ↓</b> lowers everything again. Parts attached to a part come with it when you turn it.</li>
+    <li><b>Mirror ⇄</b> copies the selected part — and everything attached to it, like a wheel on a motor — to the same spot on the other side of the hub. If it sits on a pin, the pin is copied too.</li>
     <li>Example: for a wheel motor, place it on a pin, then drag a ring until the blue output faces sideways.</li>
     <li>Keyboard shortcuts, if you like them: arrow keys turn, <kbd>Tab</kbd> another way, <kbd>Delete</kbd> removes, <kbd>Esc</kbd> cancels.</li>
     <li>Plug each motor and sensor into a port A–F on the right, then press <b>Check my build</b>.</li>

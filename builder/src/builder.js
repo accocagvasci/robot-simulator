@@ -485,9 +485,79 @@ async function pickUp(id) {
   select(null); refresh();
   await startPlacing(p.key, new THREE.Quaternion(...(p.base || p.quat)), { id: p.id, port: p.port });
 }
+// ---------------------------------------------------------------- mirror: copy a part (and what hangs off it) to the other side of the hub
+const midpoints = (key, M) => PART[key].conn.map((c) => new THREE.Vector3(...c.a).add(new THREE.Vector3(...c.b)).multiplyScalar(0.5).applyMatrix4(M));
+function chamfer(A, B) {
+  if (!A.length || !B.length) return 0;
+  const one = (X, Y) => X.reduce((s, x) => s + Math.min(...Y.map((y) => x.distanceTo(y))), 0) / X.length;
+  return one(A, B) + one(B, A);
+}
+async function mirrorSelected() {
+  let p = placed.find((x) => x.id === selected); if (!p) return;
+  const origId = p.id;
+  const hub = placed.find((x) => deviceOf(x.key) === "hub");
+  if (!hub || hub.id === p.id) { toast(hub ? "Select a part attached to the hub to copy it to the other side." : "Add the hub first — parts are copied to the other side of the hub."); return; }
+  if (!p.att) { toast("This part isn't attached to anything, so there's no other side to copy it to."); return; }
+  // the mirror plane goes through the hub's centre, across the hub axis the part is furthest along
+  const hc = solidBox(objects.get(hub.id)).getCenter(new THREE.Vector3()), hq = new THREE.Quaternion(...hub.quat);
+  const pc = solidBox(objects.get(p.id)).getCenter(new THREE.Vector3()).sub(hc);
+  const axes = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)].map((a) => a.applyQuaternion(hq)).filter((a) => Math.abs(a.y) < 0.7);
+  const n = axes.reduce((best, a) => (Math.abs(pc.dot(a)) > Math.abs(pc.dot(best)) ? a : best));
+  if (Math.abs(pc.dot(n)) < 6) { toast("This part is in the middle of the hub — there's no other side to copy it to."); return; }
+  const S = new THREE.Matrix4().set(1 - 2 * n.x * n.x, -2 * n.x * n.y, -2 * n.x * n.z, 0, -2 * n.y * n.x, 1 - 2 * n.y * n.y, -2 * n.y * n.z, 0, -2 * n.z * n.x, -2 * n.z * n.y, 1 - 2 * n.z * n.z, 0, 0, 0, 0, 1);
+  const reflectPoint = (v) => v.clone().sub(n.clone().multiplyScalar(2 * v.clone().sub(hc).dot(n)));
+  const reflectQ = (q) => new THREE.Quaternion().setFromRotationMatrix(S.clone().multiply(new THREE.Matrix4().makeRotationFromQuaternion(q)).multiply(S));
+  const before = snapshot();
+  pushUndo();
+  // try the selected part on its own; if there's nothing on the other side to fix it to, copy from the part fixed to the hub
+  for (let tries = 0; tries < 8; tries++) {
+    const chain = [p, ...descendants(p.id)];
+    const need = {}; for (const q of chain) need[q.key] = (need[q.key] || 0) + 1;
+    const short = Object.keys(need).find((k) => remaining(k) < need[k]);
+    if (short) { await restore(before); undoStack.pop(); select(p.id); toast(`Not enough left in the set: ${PART[short].name}.`); return; }
+    const idMap = new Map(); let made = 0, missed = 0, rootFailed = false;
+    for (const q of chain) {
+      const parentId = q === p ? q.att.id : idMap.get(q.att.id);
+      if (parentId == null) { missed++; continue; }
+      const point = reflectPoint(new THREE.Vector3(...q.att.point)), normal = new THREE.Vector3(...q.att.normal).applyMatrix4(S).normalize();
+      // the part found at the mirrored point: the copied parent, or (for the first part) whatever sits there on the other side
+      let targets = [parentId];
+      if (q === p) targets = [...placed].filter((x) => x.id !== p.id).sort((a, b) => (a.id === parentId ? -1 : b.id === parentId ? 1 : 0)).filter((x) => { const b = solidBox(objects.get(x.id)); b.expandByScalar(3); return b.containsPoint(point); }).map((x) => x.id);
+      const base = reflectQ(new THREE.Quaternion(...(q.base || q.quat))), lbox = await localBox(q.key);
+      const want = midpoints(q.key, matrixOf(q)).map(reflectPoint);
+      let best = null;
+      for (const tid of targets) {
+        const res = findPlacements(q.key, base, { id: tid, point: point.toArray(), normal: normal.toArray() }, null, lbox);
+        if (!res) continue;
+        res.list.forEach((o, k) => {
+          const score = chamfer(midpoints(q.key, new THREE.Matrix4().compose(o.t, o.q, I4)), want) + (o.clash ? 1000 : 0);
+          if (!best || score < best.score) best = { o, k, score, tid };
+        });
+        if (best && best.score < 2) break;
+      }
+      if (!best || best.score > 40) { if (q === p) { rootFailed = true; break; } missed++; continue; }
+      const np = { id: nextId++, key: q.key, pos: best.o.t.toArray().map(r2), quat: best.o.q.toArray().map(r6), port: null, base: base.toArray().map(r6), idx: best.k,
+        att: { id: best.tid, point: point.toArray().map(r2), normal: normal.toArray().map(r6) } };
+      const dev = deviceOf(np.key);
+      if (dev && dev !== "hub") np.port = PORTS.find((x) => !placed.some((z) => z.port === x)) || null;
+      placed.push(np); await addObject(np); recordLinks(np); idMap.set(q.id, np.id); made++;
+    }
+    if (!rootFailed) {
+      settleOnFloor(); refresh(); select(idMap.get(origId) ?? idMap.get(p.id));
+      toast(`Copied ${made} part${made === 1 ? "" : "s"} to the other side.${missed ? ` ${missed} couldn't be fitted — add ${missed === 1 ? "it" : "them"} by hand.` : ""}`);
+      return;
+    }
+    // nothing to attach to on the other side: go up one level (e.g. the pin the motor sits on) and copy from there
+    const parent = placed.find((x) => x.id === p.att.id);
+    if (!parent || parent.id === hub.id || !parent.att) break;
+    p = parent;
+  }
+  await restore(before); undoStack.pop(); select(selected);
+  toast("Couldn't find a matching spot on the other side of the hub.");
+}
 const addAnother = () => { const p = placed.find((x) => x.id === selected); if (!p) return; if (remaining(p.key) > 0) startPlacing(p.key, new THREE.Quaternion(...(p.base || p.quat))); else toast("None of that part left in the set."); };
 for (const [sel, fn] of [["#del", () => removePart(selected)], ["#sb-del", () => removePart(selected)], ["#dup", addAnother], ["#sb-dup", addAnother],
-  ["#move", () => selected != null && pickUp(selected)], ["#sb-next", () => cycleSelected(1)]])
+  ["#move", () => selected != null && pickUp(selected)], ["#sb-next", () => cycleSelected(1)], ["#mirror", mirrorSelected], ["#sb-mirror", mirrorSelected]])
   $(sel).addEventListener("click", fn);
 
 // ---------------------------------------------------------------- mouse
@@ -591,6 +661,7 @@ addEventListener("keydown", (e) => {
     clashWarned = false; updateGhost(); return;
   }
   if (selected != null && axis) { e.preventDefault(); rotateSelected(new THREE.Vector3(axis[0], axis[1], axis[2]), axis[3]); return; }
+  if (selected != null && k === "m") { mirrorSelected(); return; }
   if (selected != null && (k === "tab" || k === "s")) { e.preventDefault(); cycleSelected(1); return; }
   if ((k === "delete" || k === "backspace") && selected != null) removePart(selected);
   if (k === "escape") select(null);
@@ -710,7 +781,7 @@ refresh(); setHint(defaultHint());
 $("#loading").remove();
 
 // test hooks (used by automated checks)
-window.__builder = { get placed() { return placed; }, get links() { return links; }, PART, startPlacing, placeGhost, updateGhost, groups, matrixOf, rotateSelected, cycleSelected, pickUp, liftRobot, putOnFloor, lift, select, get selected() { return selected; }, gizmo,
+window.__builder = { get placed() { return placed; }, get links() { return links; }, PART, startPlacing, placeGhost, updateGhost, groups, matrixOf, rotateSelected, cycleSelected, pickUp, mirrorSelected, liftRobot, putOnFloor, lift, select, get selected() { return selected; }, gizmo,
   get press() { return press; },
   pickAt: (x, y) => { pointerToRay({ clientX: x, clientY: y }); const h = ray.intersectObjects([...objects.values()], true)[0]; return h ? h.object.userData.id : null; },
   setPointer: (x, y) => { lastPointer = { clientX: x, clientY: y }; updateGhost(); }, get ghost() { return ghost; }, camera, controls, frameAll, objects, V3: THREE.Vector3 };

@@ -28,6 +28,7 @@ Static site: no logins. Progress is saved as files that students upload to Compa
     - a placed part shows three **rotation rings** — drag one to turn the part a quarter-turn at a time; it re-seats on the same connection;
     - **scroll over** a selected part for other fits, **drag** it to move it, floating bar for Another way / Add another / Remove;
     - **building underneath:** drag the yellow arrow on a selected part to lift it and everything connected to it (one stud at a time, never through the floor), or press **Lift robot ↑**; **Below** shows the underside; **Put on floor ↓** lowers each group onto the floor. Turning a part carries the parts attached to it;
+    - **Mirror ⇄** (or M) copies the selected part and everything attached to it to the matching spot on the other side of the hub, snapped onto real connections; if it sits on a pin, the pin is copied too. Uses parts left in the set and gives a copied motor/sensor the next free port;
     - Front / Side / Top / 3D / Below view buttons. Keyboard shortcuts still work (arrows turn, Tab next way, Delete, Esc, Ctrl+Z/Y).
   - Records which connections are engaged (for the physics stage), assigns motors and sensors to ports A–F, warns about loose pieces, port clashes and overlaps (cables and plugs ignored), keeps the build on the floor.
   - Save/Open a `.spikebuild.json` file, autosave in the browser, undo/redo.
