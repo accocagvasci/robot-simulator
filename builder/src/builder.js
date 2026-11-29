@@ -309,16 +309,61 @@ async function placeGhost() {
   select(p.id);
   return true;
 }
-// keep the whole build standing on the floor (parts can't go under it)
+// nothing may go through the floor: if a part ends up below it, the whole build is pushed up.
+// The build is never pulled down automatically, so a lifted robot stays lifted (use "Put on floor").
 function settleOnFloor() {
   if (!objects.size) return;
   let minY = Infinity;
   for (const o of objects.values()) minY = Math.min(minY, solidBox(o).min.y);
-  if (Math.abs(minY) < 0.01) return;
+  if (minY < -0.01) moveParts(placed.map((p) => p.id), -minY);
+}
+// move a set of parts straight up/down together (connections between them are kept)
+function moveParts(ids, dy) {
+  const set = new Set(ids);
   for (const p of placed) {
-    p.pos[1] = r2(p.pos[1] - minY); objects.get(p.id).position.y = p.pos[1];
-    if (p.att) p.att.point[1] = r2(p.att.point[1] - minY);
+    if (!set.has(p.id)) continue;
+    p.pos[1] = r2(p.pos[1] + dy); objects.get(p.id).position.y = p.pos[1];
+    if (p.att) { if (set.has(p.att.id)) p.att.point[1] = r2(p.att.point[1] + dy); else p.att = null; }
   }
+}
+const groupOf = (id) => groups().find((g) => g.includes(id)) || [id];
+function lowestY(ids) { let m = Infinity; for (const id of ids) m = Math.min(m, solidBox(objects.get(id)).min.y); return m; }
+function putOnFloor() {
+  if (!placed.length) return;
+  pushUndo();
+  for (const g of groups()) { const m = lowestY(g); if (Math.abs(m) > 0.01) moveParts(g, -m); }
+  for (const p of placed) recordLinks(p);
+  refresh(); if (selected != null) select(selected);
+  toast("Everything is back on the floor.");
+}
+function liftRobot(dy = 48) {
+  if (!placed.length) return;
+  pushUndo(); moveParts(placed.map((p) => p.id), dy); refresh(); if (selected != null) select(selected);
+  toast("Lifted. Turn the view (or press Below) to see underneath and add parts there.");
+}
+// parts that hang off part `id` (attached to it, or to something attached to it)
+function descendants(id) {
+  const out = [], seen = new Set([id]); let frontier = [id];
+  while (frontier.length) {
+    const next = [];
+    for (const q of placed) if (q.att && frontier.includes(q.att.id) && !seen.has(q.id)) { seen.add(q.id); out.push(q); next.push(q.id); }
+    frontier = next;
+  }
+  return out;
+}
+// after part p moved from matrix `before`, carry its attached parts along rigidly
+function carryAttached(p, before) {
+  const D = matrixOf(p).multiply(before.clone().invert()), Dq = new THREE.Quaternion().setFromRotationMatrix(D);
+  const kids = descendants(p.id);
+  for (const q of kids) {
+    const M = D.clone().multiply(matrixOf(q)), t = new THREE.Vector3(), r = new THREE.Quaternion(), sc = new THREE.Vector3();
+    M.decompose(t, r, sc);
+    q.pos = t.toArray().map(r2); q.quat = r.toArray().map(r6);
+    if (q.base) q.base = Dq.clone().multiply(new THREE.Quaternion(...q.base)).toArray().map(r6);
+    const o = objects.get(q.id); o.position.copy(t); o.quaternion.copy(r);
+    if (q.att) { q.att.point = new THREE.Vector3(...q.att.point).applyMatrix4(D).toArray().map(r2); q.att.normal = new THREE.Vector3(...q.att.normal).applyQuaternion(Dq).toArray().map(r6); }
+  }
+  for (const q of kids) recordLinks(q);
 }
 function recordLinks(p) {
   links = links.filter(([a, b]) => a[0] !== p.id && b[0] !== p.id);
@@ -348,7 +393,7 @@ async function reseat(p, base, idx) {
   const c = solidBox(obj).getCenter(new THREE.Vector3());
   obj.quaternion.copy(base); obj.position.set(0, 0, 0);
   const b = solidBox(obj), lc = b.getCenter(new THREE.Vector3());
-  obj.position.set(c.x - lc.x, -b.min.y, c.z - lc.z);
+  obj.position.set(c.x - lc.x, Math.max(c.y - lc.y, -b.min.y), c.z - lc.z);
   p.quat = obj.quaternion.toArray().map(r6); p.pos = obj.position.toArray().map(r2); p.base = base.toArray().map(r6); p.idx = 0;
   return { clash: false, k: 0, n: 1 };
 }
@@ -358,17 +403,19 @@ async function rotateSelected(axis, steps) {
   const before = snapshot();
   if (!rotating) pushUndo(); // one undo step per ring drag
   const base = new THREE.Quaternion().setFromAxisAngle(axis, (steps * Math.PI) / 2).multiply(new THREE.Quaternion(...(p.base || p.quat)));
+  const M0 = matrixOf(p);
   const r = await reseat(p, base, 0);
   if (!r) { await restore(before); if (!rotating) undoStack.pop(); select(p.id); toast("It can't turn that way and stay attached here."); return; }
-  recordLinks(p); settleOnFloor(); refresh(); select(p.id);
+  carryAttached(p, M0); recordLinks(p); settleOnFloor(); refresh(); select(p.id);
   if (r.clash) toast("Turned, but it now overlaps another part. Scroll over it for another way, or turn it again.");
 }
 async function cycleSelected(dir) {
   const p = placed.find((x) => x.id === selected); if (!p || !p.att) return;
   pushUndo();
+  const M0 = matrixOf(p);
   const r = await reseat(p, new THREE.Quaternion(...(p.base || p.quat)), (p.idx || 0) + dir);
   if (!r) return;
-  recordLinks(p); settleOnFloor(); refresh(); select(p.id);
+  carryAttached(p, M0); recordLinks(p); settleOnFloor(); refresh(); select(p.id);
   $("#selinfo").textContent += ` · way ${r.k + 1} of ${r.n}${r.clash ? " (overlaps)" : ""}`;
 }
 
@@ -384,18 +431,29 @@ for (const [name, axis, colour] of RING_AXES) {
   ring.userData.axis = grab.userData.axis = axis;
   gizmo.add(ring, grab);
 }
+// yellow up/down arrow: drag to lift or lower the selected part and everything connected to it
+const liftMat = new THREE.MeshBasicMaterial({ color: "#f5b301", depthTest: false, transparent: true, opacity: 0.95 });
+const lift = new THREE.Group(); lift.position.y = 1.04;
+{
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.26, 12), liftMat); shaft.position.y = 0.17;
+  const up = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.16, 16), liftMat); up.position.y = 0.38;
+  const dn = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.16, 16), liftMat); dn.position.y = -0.04; dn.rotation.x = Math.PI;
+  const grab = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.6, 8), new THREE.MeshBasicMaterial({ visible: false })); grab.position.y = 0.17;
+  for (const m of [shaft, up, dn, grab]) { m.renderOrder = 31; m.userData.lift = true; lift.add(m); }
+}
+gizmo.add(lift);
 function placeGizmo() {
   if (selected == null || !objects.has(selected) || ghost) { gizmo.visible = false; $("#selbar").hidden = true; return; }
   const b = solidBox(objects.get(selected)), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
   selBox.box.copy(b);
   const r = Math.max(s.x, s.y, s.z) * 0.62 + 10;
   gizmo.position.copy(c); gizmo.scale.setScalar(r); gizmo.visible = true;
-  // floating action bar above the part
-  const top = c.clone(); top.y = b.max.y + r * 0.25; top.project(camera);
+  // floating action bar under the part (the lift arrow sits above it)
+  const top = c.clone(); top.y = b.min.y - r * 0.15; top.project(camera);
   const rc = canvas.getBoundingClientRect(), bar = $("#selbar");
   bar.hidden = false;
   bar.style.left = `${Math.min(Math.max(((top.x + 1) / 2) * rc.width, 120), rc.width - 120)}px`;
-  bar.style.top = `${Math.min(Math.max(((1 - top.y) / 2) * rc.height - 52, 8), rc.height - 60)}px`;
+  bar.style.top = `${Math.min(Math.max(((1 - top.y) / 2) * rc.height + 14, 8), rc.height - 60)}px`;
 }
 function select(id) {
   selected = id;
@@ -406,7 +464,7 @@ function select(id) {
   $("#sel").hidden = false;
   $("#selname").textContent = info.name;
   $("#selinfo").textContent = `${info.colour} · ${n} connection${n === 1 ? "" : "s"}`;
-  if (!ghost) setHint("Drag a coloured <b>ring</b> to turn it · <b>scroll</b> over it for other ways it fits · <b>drag the part</b> to move it · right-click to deselect");
+  if (!ghost) setHint("Drag the yellow <b>arrow</b> to lift it (and what's attached) · drag a coloured <b>ring</b> to turn it · <b>scroll</b> over it for other ways it fits · <b>drag the part</b> to move it · right-click to deselect");
 }
 function removePart(id) {
   if (id == null) return;
@@ -441,6 +499,15 @@ canvas.addEventListener("pointerdown", (e) => {
   if (e.button !== 0 || ghost) return;
   pointerToRay(e);
   const partHit = ray.intersectObjects([...objects.values()], true)[0];
+  if (gizmo.visible && ray.intersectObjects(lift.children, false).length) {
+    const ids = groupOf(selected), c0 = gizmo.position.clone(), rc = canvas.getBoundingClientRect();
+    const sp = (v) => { v.project(camera); return new THREE.Vector2(((v.x + 1) / 2) * rc.width, ((1 - v.y) / 2) * rc.height); };
+    const a = sp(c0.clone()), b = sp(c0.clone().add(new THREE.Vector3(0, 50, 0)));
+    const dir = b.sub(a), pxPerMm = dir.length() / 50;
+    Object.assign(press, { kind: "lift", ids, dir: dir.normalize(), pxPerMm: Math.max(pxPerMm, 0.05), applied: 0, floor: -lowestY(ids) });
+    controls.enabled = false; canvas.setPointerCapture(e.pointerId); pushUndo();
+    return;
+  }
   if (gizmo.visible) {
     const ringHits = ray.intersectObjects(gizmo.children, false).filter((h) => h.object.userData.ring);
     const onPart = partHit && partHit.object.userData.id === selected;
@@ -465,6 +532,12 @@ canvas.addEventListener("pointermove", async (e) => {
   if (ghost) { updateGhost(); return; }
   if (!press) return;
   if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) press.moved = true;
+  if (press.kind === "lift") {
+    const raw = new THREE.Vector2(e.clientX - press.x, e.clientY - press.y).dot(press.dir) / press.pxPerMm;
+    const want = Math.max(Math.round(raw / 8) * 8, press.floor); // one stud (8 mm) at a time, never through the floor
+    if (want !== press.applied) { moveParts(press.ids, want - press.applied); press.applied = want; $("#selinfo").textContent = `Lifted ${Math.round(lowestY(press.ids))} mm off the floor`; }
+    return;
+  }
   if (press.kind === "ring") {
     const a = Math.atan2(e.clientY - press.cy, e.clientX - press.cx);
     let d = a - press.last; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
@@ -485,6 +558,7 @@ canvas.addEventListener("pointerup", async (e) => {
   if (pr.button === 2) { if (click) { if (ghost) cancelPlacing(); else { select(null); setHint(defaultHint()); } } return; }
   if (pr.button !== 0) return;
   if (pr.carrying) { updateGhost(); if (!(await placeGhost())) { /* keep carrying until a click places it */ } return; }
+  if (pr.kind === "lift") { if (pr.applied === 0) undoStack.pop(); else { for (const id of pr.ids) recordLinks(placed.find((x) => x.id === id)); refresh(); select(selected); } return; }
   if (!click || pr.kind === "ring") return;
   if (ghost) { updateGhost(); await placeGhost(); return; }
   pointerToRay(e);
@@ -521,16 +595,18 @@ addEventListener("keydown", (e) => {
   if ((k === "delete" || k === "backspace") && selected != null) removePart(selected);
   if (k === "escape") select(null);
 });
+$("#lift-all").addEventListener("click", () => liftRobot());
+$("#floor-all").addEventListener("click", putOnFloor);
 $("#bt-next").addEventListener("click", () => { if (ghost) { ghost.idx++; clashWarned = false; updateGhost(); } });
 $("#bt-cancel").addEventListener("click", () => cancelPlacing());
 
 // view buttons
-const VIEWS = { front: [0, 0.35, 1], side: [1, 0.35, 0], top: [0.001, 1, 0.001], iso: [1, 0.8, 1.2] };
+const VIEWS = { front: [0, 0.35, 1], side: [1, 0.35, 0], top: [0.001, 1, 0.001], iso: [1, 0.8, 1.2], below: [0.45, -0.75, 0.6] };
 for (const [name, dir] of Object.entries(VIEWS)) $(`#v-${name}`).addEventListener("click", () => {
   const box = new THREE.Box3(); for (const o of objects.values()) box.expandByObject(o);
   const c = box.isEmpty() ? new THREE.Vector3(0, 20, 0) : box.getCenter(new THREE.Vector3());
   const r = box.isEmpty() ? 120 : Math.max(box.getSize(new THREE.Vector3()).length() / 2, 60);
-  controls.target.copy(c); camera.position.copy(c).add(new THREE.Vector3(...dir).normalize().multiplyScalar(r * 3));
+  controls.target.copy(c); camera.position.copy(c).add(new THREE.Vector3(...dir).normalize().multiplyScalar(r * 3.6));
 });
 
 // ---------------------------------------------------------------- undo, files
@@ -617,13 +693,13 @@ function frameAll() {
   if (!objects.size) return;
   const box = new THREE.Box3(); for (const o of objects.values()) box.expandByObject(o);
   const c = box.getCenter(new THREE.Vector3()), r = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 60);
-  controls.target.copy(c); camera.position.copy(c).add(new THREE.Vector3(1, 0.8, 1.2).normalize().multiplyScalar(r * 3));
+  controls.target.copy(c); camera.position.copy(c).add(new THREE.Vector3(1, 0.8, 1.2).normalize().multiplyScalar(r * 3.6));
 }
 $("#frame").addEventListener("click", frameAll);
 $("#helpbtn").addEventListener("click", () => ($("#help").hidden = !$("#help").hidden));
 $("#expansion").addEventListener("change", (e) => { e.target.checked = false; toast("The Expansion Set will be added in a later version."); });
 
-(function loop() { controls.update();  placeGizmo(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+(function loop() { controls.update(); grid.visible = camera.position.y > 0; placeGizmo(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 
 // restore autosave
 try {
@@ -634,7 +710,7 @@ refresh(); setHint(defaultHint());
 $("#loading").remove();
 
 // test hooks (used by automated checks)
-window.__builder = { get placed() { return placed; }, get links() { return links; }, PART, startPlacing, placeGhost, updateGhost, groups, matrixOf, rotateSelected, cycleSelected, pickUp, select, get selected() { return selected; }, gizmo,
+window.__builder = { get placed() { return placed; }, get links() { return links; }, PART, startPlacing, placeGhost, updateGhost, groups, matrixOf, rotateSelected, cycleSelected, pickUp, liftRobot, putOnFloor, lift, select, get selected() { return selected; }, gizmo,
   get press() { return press; },
   pickAt: (x, y) => { pointerToRay({ clientX: x, clientY: y }); const h = ray.intersectObjects([...objects.values()], true)[0]; return h ? h.object.userData.id : null; },
   setPointer: (x, y) => { lastPointer = { clientX: x, clientY: y }; updateGhost(); }, get ghost() { return ghost; }, camera, controls, frameAll, objects, V3: THREE.Vector3 };

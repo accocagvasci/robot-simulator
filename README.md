@@ -27,7 +27,8 @@ Static site: no logins. Progress is saved as files that students upload to Compa
     - pick a part, move it over the robot: orange dots show usable holes/pins/axles and it snaps to a real matching connection (pin ↔ pin hole, axle ↔ axle or round hole, stud ↔ socket); **scroll** for the other ways it fits (clean fits first); **click** to place; **right-click** cancels;
     - a placed part shows three **rotation rings** — drag one to turn the part a quarter-turn at a time; it re-seats on the same connection;
     - **scroll over** a selected part for other fits, **drag** it to move it, floating bar for Another way / Add another / Remove;
-    - Front / Side / Top / 3D view buttons. Keyboard shortcuts still work (arrows turn, Tab next way, Delete, Esc, Ctrl+Z/Y).
+    - **building underneath:** drag the yellow arrow on a selected part to lift it and everything connected to it (one stud at a time, never through the floor), or press **Lift robot ↑**; **Below** shows the underside; **Put on floor ↓** lowers each group onto the floor. Turning a part carries the parts attached to it;
+    - Front / Side / Top / 3D / Below view buttons. Keyboard shortcuts still work (arrows turn, Tab next way, Delete, Esc, Ctrl+Z/Y).
   - Records which connections are engaged (for the physics stage), assigns motors and sensors to ports A–F, warns about loose pieces, port clashes and overlaps (cables and plugs ignored), keeps the build on the floor.
   - Save/Open a `.spikebuild.json` file, autosave in the browser, undo/redo.
   - `src/snap.js` — connection matching and seating maths; `src/builder.js` — the page (bundled into `builder.bundle.js`).

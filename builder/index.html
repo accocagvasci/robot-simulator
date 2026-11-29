@@ -37,6 +37,8 @@
   #stage.placing{cursor:crosshair}
   .float{position:absolute;display:flex;gap:6px;flex-wrap:wrap}
   #tools{top:10px;right:10px}
+  #selbar button{white-space:nowrap}
+  #tools .sep{display:inline-block;width:1px;height:18px;background:#c9d1db;margin:0 4px;vertical-align:middle}
   #placebar{bottom:10px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,.95);padding:6px;border-radius:12px;border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.08)}
   #selbar{position:absolute;transform:translateX(-50%);display:flex;gap:4px;background:rgba(255,255,255,.96);padding:4px;border-radius:10px;border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.12);pointer-events:auto;z-index:3}
   #selbar button{min-height:32px;padding:5px 9px;font-size:13px}
@@ -88,7 +90,7 @@
   </aside>
   <main>
     <canvas id="stage" aria-label="3D build area"></canvas>
-    <div class="float" id="tools"><button id="frame">Fit view</button><button id="v-front">Front</button><button id="v-side">Side</button><button id="v-top">Top</button><button id="v-iso">3D</button></div>
+    <div class="float" id="tools"><button id="frame">Fit view</button><button id="v-front">Front</button><button id="v-side">Side</button><button id="v-top">Top</button><button id="v-iso">3D</button><button id="v-below">Below</button><span class="sep"></span><button id="lift-all" title="Raise the whole robot so you can build underneath">Lift robot ↑</button><button id="floor-all" title="Lower everything onto the floor">Put on floor ↓</button></div>
     <div id="selbar" hidden><button id="sb-next" title="Scroll over the part">Another way ⟳</button><button id="sb-dup">Add another</button><button id="sb-del">Remove</button></div>
     <div class="float" id="placebar" hidden>
       <button id="bt-next" title="Scroll">Another way ⟳</button><button id="bt-cancel" title="Right-click">Cancel</button>
@@ -123,10 +125,11 @@
     <li>Move it over your robot. Orange dots show the holes, pins and axles it could use. It snaps to a real matching one and turns <b style="color:var(--green)">green</b>. Orange means it would overlap another part.</li>
     <li><b>Scroll</b> to see the other ways it fits, then <b>click</b> to place it. <b>Right-click</b> cancels.</li>
     <li>A placed part stays selected with three coloured <b>rings</b>. <b>Drag a ring</b> to turn the part a quarter-turn at a time — it stays attached. <b>Scroll over the part</b> for other ways it fits. <b>Drag the part</b> to move it.</li>
+    <li><b>Building underneath:</b> drag the yellow <b>arrow</b> on a selected part to lift it and everything connected to it, or press <b>Lift robot ↑</b>. Press <b>Below</b> (or turn the view) to look underneath and add parts there. <b>Put on floor ↓</b> lowers everything again. Parts attached to a part come with it when you turn it.</li>
     <li>Example: for a wheel motor, place it on a pin, then drag a ring until the blue output faces sideways.</li>
     <li>Keyboard shortcuts, if you like them: arrow keys turn, <kbd>Tab</kbd> another way, <kbd>Delete</kbd> removes, <kbd>Esc</kbd> cancels.</li>
     <li>Plug each motor and sensor into a port A–F on the right, then press <b>Check my build</b>.</li>
-    <li>Drag empty space to turn the view, right-drag to slide it, scroll to zoom. <b>Front / Side / Top / 3D</b> jump to a view. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.</li>
+    <li>Drag empty space to turn the view, right-drag to slide it, scroll to zoom. <b>Front / Side / Top / 3D / Below</b> jump to a view. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.</li>
     <li><b>Save</b> downloads your robot as a file. Open it again later to keep building.</li>
   </ul>
   <button onclick="this.closest('.modal').hidden=true">Got it</button>
