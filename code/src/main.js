@@ -33,6 +33,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.outputColorSpace
 const scene = new THREE.Scene(); scene.background = new THREE.Color("#e9edf2");
 const camera = new THREE.PerspectiveCamera(40, 1, 5, 20000);
 const controls = new OrbitControls(camera, canvas); controls.enableDamping = true;
+controls.zoomToCursor = true; controls.screenSpacePanning = true; controls.minDistance = 40; controls.maxDistance = 9000; controls.maxPolarAngle = Math.PI * 0.495;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a93a0, 1.0));
 const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(900, 1600, 300); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -1500, right: 1500, top: 1500, bottom: -1500, near: 100, far: 4000 }); sun.target.position.set(FIELD.w / 2, 0, FIELD.d / 2); scene.add(sun, sun.target);
@@ -67,6 +68,25 @@ function view(kind) {
   if (kind === "follow" && sim.robot) { const g = sim.robot.group.position; controls.target.copy(g); camera.position.set(g.x - 400, 420, g.z + 500); }
 }
 $("#v-wide").onclick = () => { const w = document.querySelector("main").classList.toggle("wide"); $("#v-wide").textContent = w ? "⇆ Show blocks" : "⇆ Field only"; setTimeout(() => { resize(); Blockly.svgResize(ws); }, 30); };
+// zoom buttons and double-click to look closer at a spot (mat, box or robot)
+let camTween = null;
+function tweenTo(target, pos) { camTween = { t0: performance.now(), fT: controls.target.clone(), fP: camera.position.clone(), tT: target, tP: pos }; }
+function zoomBy(f) { const d = camera.position.clone().sub(controls.target); const len = Math.min(controls.maxDistance, Math.max(controls.minDistance, d.length() * f)); tweenTo(controls.target.clone(), controls.target.clone().add(d.setLength(len))); userMoved = true; }
+$("#z-in").onclick = () => zoomBy(0.6); $("#z-out").onclick = () => zoomBy(1 / 0.6);
+// (the camera controls swallow the browser's dblclick, so spot two quick clicks ourselves)
+let lastDown = { t: 0, x: 0, y: 0 };
+canvas.addEventListener("pointerdown", (e) => {
+  const now = performance.now();
+  if (e.button === 0 && now - lastDown.t < 400 && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 8) { lastDown.t = 0; lookCloser(e); return; }
+  lastDown = { t: now, x: e.clientX, y: e.clientY };
+}, { capture: true });
+function lookCloser(e) {
+  const r = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  const hit = ray.intersectObjects(scene.children, true)[0]; if (!hit) return;
+  const p = hit.point, d = camera.position.clone().sub(controls.target); const len = Math.max(controls.minDistance, Math.min(d.length() * 0.45, 600));
+  tweenTo(p.clone(), p.clone().add(d.setLength(len))); userMoved = true; follow = false;
+}
 $("#v-top").onclick = () => view("top"); $("#v-3d").onclick = () => view("3d"); $("#v-follow").onclick = () => view("follow");
 
 // ---------------------------------------------------------------- simulation + robot
@@ -190,8 +210,11 @@ function highlight(src) {
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
   return src.split("\n").map((line) => {
     const i = line.indexOf("#"); const code = i >= 0 ? line.slice(0, i) : line, com = i >= 0 ? line.slice(i) : "";
-    return esc(code).replace(/(".*?")/g, '<span class="s">$1</span>').replace(/\b(from|import|async|def|await|while|True|False|for|in|range|if|else|not|and|or|global|return|lambda|pass|raise)\b/g, '<span class="k">$1</span>').replace(/\b(\d+(\.\d+)?)\b/g, '<span class="n">$1</span>') + (com ? `<span class="c">${esc(com)}</span>` : "");
-  }).join("\n");
+    const lead = code.match(/^ */)[0].length;
+    const body = esc(code.slice(lead)).replace(/(".*?")/g, '<span class="s">$1</span>').replace(/\b(from|import|async|def|await|while|True|False|for|in|range|if|else|not|and|or|global|return|lambda|pass|raise)\b/g, '<span class="k">$1</span>').replace(/\b(\d+(\.\d+)?)\b/g, '<span class="n">$1</span>') + (com ? `<span class="c">${esc(com)}</span>` : "");
+    // each line is its own block, indented like the code; long lines wrap under themselves
+    return `<span class="ln" style="margin-left:${lead}ch">${body || "\u200b"}</span>`;
+  }).join("");
 }
 function updatePython() { if (!$("#pyview").hidden) $("#py").innerHTML = highlight(toPython(ws, { pair: pairGuess() })); }
 $("#t-blocks").onclick = () => { $("#pyview").hidden = true; $("#t-blocks").classList.add("on"); $("#t-py").classList.remove("on"); Blockly.svgResize(ws); };
@@ -320,9 +343,10 @@ let last = performance.now();
   if (sim.robot) {
     // the robot keeps rolling to a stop after a program ends; physics runs in 5 ms steps
     let t = dt; while (t > 1e-6) { const h = Math.min(0.005, t); sim.step(h); t -= h; }
-    if (follow) { const g = sim.robot.group.position, d = g.clone().sub(controls.target); controls.target.add(d); camera.position.add(d); }
+    if (follow && !camTween) { const g = sim.robot.group.position, d = g.clone().sub(controls.target); controls.target.add(d); camera.position.add(d); }
     renderReadings();
   }
+  if (camTween) { const t = Math.min((now - camTween.t0) / 450, 1), k = t * (2 - t); controls.target.lerpVectors(camTween.fT, camTween.tT, k); camera.position.lerpVectors(camTween.fP, camTween.tP, k); if (t >= 1) camTween = null; }
   controls.update(); renderer.render(scene, camera); requestAnimationFrame(frame);
 })(last);
 
@@ -335,4 +359,4 @@ try { const s = JSON.parse(localStorage.getItem("spike-sim-code") || "null"); if
 renderHub(); resize(); view("3d");
 $("#loading").remove();
 $("#tobuilder").href = window.SPIKE_BUILDER_URL || "../builder/index.html";
-window.__code = { openHelp, showHelpBar, ws, sim, Blockly, runProgram, stopProgram, toPython: () => toPython(ws, { pair: pairGuess() }), toJS: () => toJS(ws), loadProgram, chooseRobot, robotPorts, view };
+window.__code = { openHelp, showHelpBar, camDist: () => Math.round(camera.position.distanceTo(controls.target)), robotScreen: () => { const v = sim.robot.group.position.clone(); v.y = 40; v.project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }, ws, sim, Blockly, runProgram, stopProgram, toPython: () => toPython(ws, { pair: pairGuess() }), toJS: () => toJS(ws), loadProgram, chooseRobot, robotPorts, view };
