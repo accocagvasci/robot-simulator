@@ -9,7 +9,7 @@ Static site: no logins. Progress is saved as files that students upload to Compa
 | Stage | What | Status |
 |---|---|---|
 | 1a | Parts library: every part in set 45678 as an accurate 3D model, with its real connection points | ✅ [`parts/`](parts/) |
-| 1b | Builder: snap parts together, plug motors and sensors into ports A–F, kit quantity limits | next |
+| 1b | Builder: snap parts together, plug motors and sensors into ports A–F, kit quantity limits | ✅ first version [`builder/`](builder/) |
 | 1c | Coding: SPIKE word blocks + SPIKE Python (core set first) | planned |
 | 1d | First missions: movement, distance sensor, line following | planned |
 | 2 | Full block set and Python API, all sensors, build-instruction export | planned |
@@ -22,7 +22,14 @@ Static site: no logins. Progress is saved as files that students upload to Compa
   - `parts.json` — every part type in the set: quantity, colour, BrickLink and LDraw numbers, size, gear teeth and connection points (pin holes, axle holes, pins, axles, studs) in millimetres, Y up.
   - `models/<ldraw>_<colour>.json` — the part's 3D model (GLB, base64-encoded so any static host can serve it).
   - `src/gallery.js` — page source (bundled into `gallery.bundle.js` with esbuild + three.js).
+- `builder/` — the builder page (`builder/index.html`, loads `../parts/`).
+  - Parts bin with how many of each part are left in one set; parts snap at real connections (pin ↔ pin hole, axle ↔ axle hole or round hole, stud ↔ socket). <kbd>Tab</kbd> next connection, <kbd>R</kbd> turn, <kbd>F</kbd> flip, <kbd>S</kbd> slide, arrows turn before snapping.
+  - Records which connections are engaged (for the physics stage), assigns motors and sensors to ports A–F, warns about loose pieces, port clashes and overlaps, keeps the build on the floor.
+  - Save/Open a `.spikebuild.json` file, autosave in the browser, undo/redo.
+  - `src/snap.js` — connection matching and seating maths; `src/builder.js` — the page (bundled into `builder.bundle.js`).
 - `data/` — the set inventory (`45678_bricklink.txt` from BrickLink, `45678.json` mapped to LDraw part numbers and colour codes).
+To rebuild the page bundles: `npx esbuild builder/src/builder.js --bundle --format=esm --target=es2022 --minify --outfile=builder/builder.bundle.js` (needs `three` and `three-mesh-bvh` from npm; same for `parts/src/gallery.js`).
+
 - `tools/` — the converter:
   - `build_parts.py` rebuilds `parts/` from scratch (downloads the LDraw and LDCad libraries into `.cache/`).
   - `ldraw2glb.py` turns LDraw parts into GLB models.

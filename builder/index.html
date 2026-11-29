@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SPIKE Prime builder</title>
+<style>
+  /* VOICE: a workbench — practical, calm, built for 14-year-olds on school laptops.
+     IDEA: the SPIKE Prime box on a desk: sorting tray on the left, build area in the middle, notes on the right.
+     PICTURE: the robot itself, large, in the 3D build area.
+     COLOUR and TYPE: SPIKE yellow for actions, white trays, slate text; Inter.
+     LAYOUT: three columns on laptops; bin + stage stacked on narrow screens. */
+  :root{color-scheme:light;--bg:#f4f2ec;--tray:#fff;--ink:#1d232b;--muted:#5f6977;--line:#e2ddd0;--yel:#FAC80A;--pink:#e0245e;--green:#2fbf71}
+  *{box-sizing:border-box;min-width:0}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,"Segoe UI",system-ui,Arial,sans-serif}
+  #app{display:grid;grid-template-columns:280px minmax(0,1fr) 290px;grid-template-rows:auto minmax(0,1fr) auto;height:100vh}
+  header{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--yel);flex-wrap:wrap}
+  header h1{font-size:18px;margin:0 10px 0 0;white-space:nowrap}
+  #robotname{font:inherit;font-size:15px;padding:7px 10px;border-radius:9px;border:1px solid rgba(0,0,0,.15);width:180px}
+  label.sw input{width:18px;height:18px;accent-color:#1d232b}
+  button,.btn{font:inherit;font-size:14px;font-weight:600;color:var(--ink);background:var(--tray);border:1px solid var(--line);border-radius:9px;padding:7px 11px;cursor:pointer;min-height:36px}
+  header button{border-color:rgba(0,0,0,.12)}
+  button:hover{border-color:#9aa3ad} button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-offset:1px}
+  .sp{flex:1}
+  label.sw{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:600}
+  aside{background:var(--tray);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .binhead{padding:10px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
+  .binhead select,.binhead input{font:inherit;font-size:15px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:#fff;width:100%}
+  #bin{overflow:auto;padding:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}
+  .pc{position:relative;display:flex;flex-direction:column;padding:6px;text-align:left;min-height:0}
+  .pc img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#f1f3f6;border-radius:7px}
+  .pc .left{position:absolute;top:9px;left:9px;background:var(--yel);font-size:12px;font-weight:800;padding:1px 7px;border-radius:999px}
+  .pc .pn{font-size:12px;font-weight:600;line-height:1.25;margin-top:5px}
+  .pc.out{opacity:.45;cursor:not-allowed}.pc.out .left{background:#d6d9de}
+  main{position:relative;min-height:0}
+  #stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  #stage.placing{cursor:crosshair}
+  .float{position:absolute;display:flex;gap:6px;flex-wrap:wrap}
+  #tools{top:10px;left:10px}
+  #placebar{bottom:10px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,.95);padding:6px;border-radius:12px;border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.08)}
+  #snapinfo{font-size:13px;color:var(--muted);align-self:center;padding:0 6px}
+  .right{background:var(--tray);border-left:1px solid var(--line);overflow:auto;padding:12px;display:flex;flex-direction:column;gap:14px}
+  .right h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 6px}
+  .card{border:1px solid var(--line);border-radius:12px;padding:10px}
+  #selname{font-weight:700}#selinfo{font-size:13px;color:var(--muted);margin:2px 0 8px}
+  .row{display:flex;gap:6px;flex-wrap:wrap}
+  .prow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);text-transform:capitalize}
+  .prow select{font:inherit;font-size:15px;padding:4px 6px;border-radius:8px;border:1px solid var(--line)}
+  .prow.clash select{border-color:var(--pink);background:#ffe6ee}
+  .prow small{color:var(--muted)}
+  .warn{color:#a0451b;font-weight:600;margin:0}.muted{color:var(--muted);margin:0;font-size:14px}
+  #report{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
+  #report li{font-size:14px;padding:7px 9px;border-radius:9px}
+  #report .good{background:#e3f7ec}#report .bad{background:#ffe6ee}#report .tip{background:#fff6d6}
+  footer{grid-column:1/-1;padding:6px 12px;font-size:13px;color:var(--muted);border-top:1px solid var(--line);background:var(--tray)}
+  footer kbd,#hint kbd,#help kbd{font:12px/1 ui-monospace,Consolas,monospace;background:#eef0f3;border:1px solid #d6dae0;border-bottom-width:2px;border-radius:5px;padding:2px 5px}
+  #toast{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;max-width:90vw}
+  .modal{position:fixed;inset:0;background:rgba(15,18,24,.4);display:grid;place-items:center;z-index:40}
+  .modal>div{background:#fff;border-radius:14px;padding:20px;max-width:440px;width:calc(100% - 32px)}
+  #help ul{padding-left:18px;margin:8px 0}#help li{margin:4px 0}
+  [hidden]{display:none!important}
+  #loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);background:var(--bg)}
+  .empty{color:var(--muted);grid-column:1/-1}
+  @media(max-width:1000px){#app{grid-template-columns:240px minmax(0,1fr)}.right{grid-column:1/-1;grid-row:3;border-left:0;border-top:1px solid var(--line);max-height:34vh}footer{grid-row:4}#app{grid-template-rows:auto minmax(0,1fr) auto auto}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>SPIKE Prime builder</h1>
+    <input id="robotname" placeholder="Robot name" aria-label="Robot name" />
+    <button id="new">New</button><button id="open">Open…</button><button id="save">Save</button>
+    <input id="file" type="file" accept=".json,application/json" hidden />
+    <button id="undo" title="Undo (Ctrl+Z)">↶ Undo</button><button id="redo" title="Redo (Ctrl+Y)">↷ Redo</button>
+    <span class="sp"></span>
+    <label class="sw"><input type="checkbox" id="expansion" /> Expansion Set</label>
+    <button id="helpbtn">How to build</button>
+  </header>
+  <aside>
+    <div class="binhead">
+      <select id="cats" aria-label="Part family"></select>
+      <input id="find" type="search" placeholder="Find a part" aria-label="Find a part" />
+      <div class="muted" id="count"></div>
+    </div>
+    <div id="bin" aria-label="Parts in the SPIKE Prime set"></div>
+  </aside>
+  <main>
+    <canvas id="stage" aria-label="3D build area"></canvas>
+    <div class="float" id="tools"><button id="frame">Fit view</button></div>
+    <div class="float" id="placebar" hidden>
+      <button id="bt-conn" title="Tab">Connection</button><button id="bt-turn" title="R">Turn</button><button id="bt-flip" title="F">Flip</button><button id="bt-slide" title="S">Slide</button><button id="bt-cancel" title="Esc">Cancel</button>
+      <span id="snapinfo"></span>
+    </div>
+    <div id="loading">Opening the parts box…</div>
+  </main>
+  <div class="right">
+    <section id="sel" class="card" hidden>
+      <h2>Selected part</h2>
+      <div id="selname"></div><div id="selinfo"></div>
+      <div class="row"><button id="move">Move</button><button id="dup">Add another</button><button id="del">Remove</button></div>
+    </section>
+    <section>
+      <h2>Ports</h2>
+      <div id="ports"></div>
+    </section>
+    <section>
+      <h2>Check my build</h2>
+      <button id="check" style="background:var(--yel);border-color:var(--yel)">Check my build</button>
+      <ul id="report" aria-live="polite"></ul>
+    </section>
+  </div>
+  <footer id="hint"></footer>
+</div>
+<div id="toast" hidden role="status"></div>
+<div class="modal" id="ask" hidden><div><p id="askq"></p><div class="row"><button id="ask-yes" style="background:var(--yel)">Yes</button><button id="ask-no">No</button></div></div></div>
+<div class="modal" id="help" hidden onclick="if(event.target===this)this.hidden=true"><div>
+  <h2 style="margin-top:0">How to build</h2>
+  <ul>
+    <li>Pick a part from the bin on the left. The number shows how many are left in your SPIKE Prime set.</li>
+    <li>Move it over your robot. It snaps to a real matching hole, pin or axle and turns <b style="color:var(--green)">green</b>. Orange means it would overlap another part.</li>
+    <li><kbd>Tab</kbd> uses a different hole or pin on the new part · <kbd>R</kbd> turns it · <kbd>F</kbd> flips it · <kbd>S</kbd> slides it along the pin · arrow keys turn it before snapping.</li>
+    <li>Click to place it. <kbd>Esc</kbd> stops placing. Click a placed part to move or remove it.</li>
+    <li>Plug each motor and sensor into a port A–F on the right, then press <b>Check my build</b>.</li>
+    <li>Drag to turn the view, right-drag to move it, scroll to zoom. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.</li>
+    <li><b>Save</b> downloads your robot as a file. Open it again later to keep building.</li>
+  </ul>
+  <button onclick="this.closest('.modal').hidden=true">Got it</button>
+</div></div>
+<script type="module" src="builder.bundle.js"></script>
+</body>
+</html>
