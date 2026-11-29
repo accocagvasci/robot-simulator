@@ -80,6 +80,12 @@ class Snaps:
                         G = M.copy(); G[:3, 3] = M[:3, 3] + M[:3, :3] @ off
                         for s in self.snaps(a["ref"], depth + 1):
                             out.append({**s, "M": G @ s["M"]})
+                elif "SNAP_GEN" in line and a.get("bounding", "").startswith("sph"):
+                    # ball joint (ball or socket): a short centred stub of shape "B"
+                    M = self._mat(a)
+                    d = float(a["bounding"].split()[1])
+                    out.append({"kind": "ball", "id": a.get("id", "").lower(), "gender": a.get("gender", "M").upper(),
+                                "secs": [("B", d / 2, 5.0)], "center": True, "slide": False, "caps": "none", "M": M})
                 elif "SNAP_CYL" in line:
                     M = self._mat(a)
                     secs = []

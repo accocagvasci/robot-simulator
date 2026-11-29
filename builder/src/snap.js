@@ -9,6 +9,8 @@ export const hasRound = (c) => /R|L/.test(c.shape);
 /** Can male connection m go into female connection f? */
 export function fits(f, m) {
   if (f.g !== "F" || m.g !== "M") return false;
+  // ball joints: a ball only goes into a ball socket
+  if (f.shape === "B" || m.shape === "B") return f.shape === "B" && m.shape === "B" && Math.abs((f.r || 3) - (m.r || 3)) <= 1.25;
   if (!hasAxle(m) && !hasRound(m)) return false;
   if (!hasAxle(f) && !hasRound(f)) return false;
   // an axle-shaped hole only takes something with an axle profile

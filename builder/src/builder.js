@@ -11,6 +11,8 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const $ = (s) => document.querySelector(s);
 const PARTS_URL = window.SPIKE_PARTS_URL || "../parts/";
+const ROBOTS_URL = window.SPIKE_ROBOTS_URL || "../robots/";
+let LIB = null, guide = null, camTween = null; // build-along state (see below)
 const DEVICES = { "45601": "hub", "54675": "large motor", "54696": "medium motor", "37308": "colour sensor", "37316": "distance sensor", "37312": "force sensor" };
 const deviceOf = (key) => { const k = Object.keys(DEVICES).find((d) => key.startsWith(d)); return k ? DEVICES[k] : null; };
 const PORTS = ["A", "B", "C", "D", "E", "F"];
@@ -113,7 +115,8 @@ function renderBin() {
   const list = DATA.parts.filter((p) => (query || catFilter === "All parts" || p.cat === catFilter) && (!query || (p.name + p.colour + p.bricklink).toLowerCase().includes(query)));
   $("#bin").innerHTML = list.map((p) => {
     const left = remaining(p.key);
-    return `<button class="pc ${left ? "" : "out"}" data-key="${p.key}" ${left ? "" : "disabled"} title="${esc(p.name)} (${esc(p.colour)})">
+    const need = guide && guide.steps[guide.k] && guide.steps[guide.k].key === p.key;
+    return `<button class="pc ${left ? "" : "out"} ${need ? "need" : ""}" data-key="${p.key}" ${left ? "" : "disabled"} title="${esc(p.name)} (${esc(p.colour)})">
       <img alt="" src="${thumbs.get(p.key) || ""}" data-thumb="${p.key}"><span class="left">${left}/${p.qty}</span><span class="pn">${esc(p.name)}</span></button>`;
   }).join("") || `<p class="empty">No parts match.</p>`;
   queueThumbs(list.map((p) => p.key));
@@ -242,6 +245,7 @@ function updateGhost() {
   if (!ghost || !lastPointer) return;
   pointerToRay(lastPointer);
   const g = ghost;
+  if (guide && guideUpdate(g)) return;
   const hits = ray.intersectObjects([...objects.values()], true);
   g.target = null; g.valid = false; connViz.clear();
   let status = "";
@@ -287,6 +291,7 @@ function drawConn(w, colour) {
 const r2 = (v) => Math.round(v * 100) / 100, r6 = (v) => Math.round(v * 1e6) / 1e6;
 let clashWarned = false;
 async function placeGhost() {
+  if (guide && ghost) return guidePlace(false);
   if (!ghost || !ghost.valid) return false;
   if (ghost.target && ghost.target.clash) {
     if (!clashWarned) { clashWarned = true; toast("That way overlaps another part. Scroll for a way that fits, or click again to place it anyway."); return false; }
@@ -566,7 +571,7 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointerdown", (e) => {
   lastPointer = e;
   press = { x: e.clientX, y: e.clientY, button: e.button, kind: "empty", moved: false };
-  if (e.button !== 0 || ghost) return;
+  if (e.button !== 0 || ghost || guide) return;
   pointerToRay(e);
   const partHit = ray.intersectObjects([...objects.values()], true)[0];
   if (gizmo.visible && ray.intersectObjects(lift.children, false).length) {
@@ -631,6 +636,7 @@ canvas.addEventListener("pointerup", async (e) => {
   if (pr.kind === "lift") { if (pr.applied === 0) undoStack.pop(); else { for (const id of pr.ids) recordLinks(placed.find((x) => x.id === id)); refresh(); select(selected); } return; }
   if (!click || pr.kind === "ring") return;
   if (ghost) { updateGhost(); await placeGhost(); return; }
+  if (guide) return;
   pointerToRay(e);
   const h = ray.intersectObjects([...objects.values()], true)[0];
   select(h ? h.object.userData.id : null);
@@ -650,7 +656,7 @@ canvas.addEventListener("wheel", (e) => {
 addEventListener("keydown", (e) => {
   if (e.target.closest("input,select,textarea")) return;
   const k = e.key.toLowerCase();
-  if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); if (guide) { guideBack(); return; } e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); redo(); return; }
   const axis = { arrowleft: [0, 1, 0, 1], arrowright: [0, 1, 0, -1], arrowup: [1, 0, 0, 1], arrowdown: [1, 0, 0, -1] }[k];
   if (ghost) {
@@ -770,7 +776,9 @@ $("#frame").addEventListener("click", frameAll);
 $("#helpbtn").addEventListener("click", () => ($("#help").hidden = !$("#help").hidden));
 $("#expansion").addEventListener("change", (e) => { e.target.checked = false; toast("The Expansion Set will be added in a later version."); });
 
-(function loop() { controls.update(); grid.visible = camera.position.y > 0; placeGizmo(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+(function loop() {
+  if (camTween) { const t = Math.min((performance.now() - camTween.t0) / 650, 1), e = t * (2 - t); camera.position.lerpVectors(camTween.fromP, camTween.toP, e); controls.target.lerpVectors(camTween.fromT, camTween.toT, e); if (t >= 1) camTween = null; }
+  controls.update(); grid.visible = camera.position.y > 0; placeGizmo(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 
 // restore autosave
 try {
@@ -780,8 +788,199 @@ try {
 refresh(); setHint(defaultHint());
 $("#loading").remove();
 
+// ---------------------------------------------------------------- build along: model library + step-by-step guide
+const libData = async () => (LIB ||= await (await fetch(ROBOTS_URL + "index.json")).json());
+const targetMat = new THREE.MeshBasicMaterial({ color: "#2d7dd2", transparent: true, opacity: 0.42, depthWrite: false });
+async function openLibrary() {
+  const d = await libData();
+  $("#libgrid").innerHTML = d.models.map((m) => `<button class="mcard" data-model="${m.id}"><img alt="" src="${ROBOTS_URL}${m.thumb}">
+    <div class="mb"><div class="lv">${esc(m.level)}</div><h3>${esc(m.name)}</h3><p>${esc(m.about)}</p>
+    <div class="meta">${m.parts} parts · ${m.sensors.length ? esc(m.sensors.join(", ")) : "motors only"}${m.extension ? ` · extension: ${esc(d.extensions[m.extension].name)}` : ""}</div></div></button>`).join("");
+  $("#lib").hidden = false;
+}
+$("#libgrid").addEventListener("click", (e) => { const c = e.target.closest("[data-model]"); if (c) { $("#lib").hidden = true; startModel(c.dataset.model); } });
+async function startModel(mid) {
+  const d = await libData(), m = d.models.find((x) => x.id === mid);
+  if (placed.length && !(await ask(`Start building the ${m.name}? Your current build will be cleared (you can still undo).`))) return;
+  const data = await (await fetch(ROBOTS_URL + m.steps)).json();
+  cancelPlacing(); select(null); $("#ext").hidden = true;
+  pushUndo(); await restore(JSON.stringify({ placed: [], links: [], nextId: 1 }));
+  $("#robotname").value = m.name;
+  guide = { m, steps: data.steps, k: 0, helped: new Set(), target: null };
+  $("#guide").hidden = false; $("#g-body").hidden = false; $("#g-done").hidden = true;
+  catFilter = "All parts"; $("#cats").value = "All parts"; query = ""; $("#find").value = "";
+  await showStep();
+}
+function stepTip(s, k) {
+  const name = PART[s.key].name;
+  if (k === 0) return "Pick it from the bin, then click on the blue outline. The robot sits on a stand while you build.";
+  if (/^Technic, Pin|Axle 1L with Pin/.test(name)) return "Push it into the hole shown in blue.";
+  if (/Electric, Motor/.test(name)) return `Push it onto the pins, matching the blue outline. Plug it into port ${s.port}.`;
+  if (/Sensor/.test(name)) return `Fit it where the blue outline is. Plug it into port ${s.port}.`;
+  return "Fit it where the blue outline is.";
+}
+async function showStep() {
+  if (!guide) return;
+  if (guide.target) { scene.remove(guide.target); guide.target = null; }
+  const { steps, k } = guide, n = steps.length;
+  $("#g-bar").style.width = `${(k / n) * 100}%`;
+  if (k >= n) return finishModel();
+  const s = steps[k], info = PART[s.key];
+  const t = (await loadModel(s.key)).clone(true);
+  t.traverse((o) => { if (o.isMesh) { o.material = targetMat; o.castShadow = false; o.raycast = () => {}; o.renderOrder = 12; } });
+  t.position.fromArray(s.pos); t.quaternion.fromArray(s.quat); t.userData.dev = !!deviceOf(s.key);
+  scene.add(t); guide.target = t;
+  $("#g-step").textContent = `Step ${k + 1} of ${n}${s.stage ? ` · ${s.stage}` : ""}`;
+  $("#g-name").textContent = `${info.name} (${info.colour})`;
+  $("#g-img").src = thumbs.get(s.key) || ""; queueThumbs([s.key]);
+  $("#g-tip").textContent = stepTip(s, k);
+  $("#g-status").textContent = ""; $("#g-status").className = "gstatus";
+  $("#g-back").disabled = k === 0;
+  renderBin();
+  const card = $(`#bin .pc[data-key="${s.key}"]`);
+  if (card) { card.classList.add("need"); card.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  setHint(`Step ${k + 1}: find the <b>${esc(info.name)}</b> (glowing blue in the bin) and put it on the <b style="color:#2d7dd2">blue outline</b>`);
+  frameStep();
+}
+function frameStep() {
+  if (!guide || !guide.target) return;
+  const tb = solidBox(guide.target), tc = tb.getCenter(new THREE.Vector3());
+  const all = tb.clone(); for (const o of objects.values()) all.union(solidBox(o));
+  const c = all.getCenter(new THREE.Vector3()), size = Math.max(all.getSize(new THREE.Vector3()).length() / 2, 70);
+  const hubP = placed[0], under = hubP && tc.y < (solidBox(objects.get(hubP.id)).min.y - 2);
+  const d = tc.clone().sub(c).setY(0); if (d.length() < 5) d.set(1, 0, 1.2);
+  d.normalize().add(new THREE.Vector3(0.35, 0, 0.35)).normalize();
+  d.y = under ? -0.85 : 0.75; d.normalize();
+  const to = c.clone().lerp(tc, 0.35);
+  camTween = { t0: performance.now(), fromP: camera.position.clone(), fromT: controls.target.clone(), toP: to.clone().add(d.multiplyScalar(size * 3.2)), toT: to };
+}
+function guideUpdate(g) {
+  // true = handled (the held part is shown on the outline)
+  const s = guide.steps[guide.k]; if (!s) return false;
+  const st = $("#g-status");
+  if (g.key !== s.key) { st.className = "gstatus"; st.textContent = `That's not the part for this step — look for the ${PART[s.key].name}.`; g.guideOK = false; return false; }
+  const tc = solidBox(guide.target).getCenter(new THREE.Vector3()).project(camera), rc = canvas.getBoundingClientRect();
+  const px = ((tc.x + 1) / 2) * rc.width + rc.left, py = ((1 - tc.y) / 2) * rc.height + rc.top;
+  if (Math.hypot(lastPointer.clientX - px, lastPointer.clientY - py) < 110) {
+    g.obj.position.fromArray(s.pos); g.obj.quaternion.fromArray(s.quat);
+    g.valid = true; g.target = null; g.guideOK = true; connViz.clear();
+    g.obj.traverse((o) => { if (o.isMesh) o.material.color.set("#2fbf71"); });
+    st.className = "gstatus ok"; st.textContent = "That's the spot — click to put it in.";
+    $("#snapinfo").textContent = "That's the spot — click to put it in";
+    return true;
+  }
+  g.guideOK = false; st.className = "gstatus"; st.textContent = "Right part! Now move it onto the blue outline.";
+  return false;
+}
+async function guidePlace(forced) {
+  const s = guide.steps[guide.k]; if (!s) return false;
+  if (!forced && !(ghost && ghost.guideOK)) { toast(ghost && ghost.key !== s.key ? `This step needs the ${PART[s.key].name}.` : "Move it onto the blue outline, then click."); return false; }
+  if (remaining(s.key) <= 0) { toast("None of that part left in the set."); return false; }
+  pushUndo();
+  const p = { id: nextId++, key: s.key, pos: s.pos.slice(), quat: s.quat.slice(), port: s.port || null, base: s.quat.slice(), idx: 0, att: null };
+  placed.push(p); await addObject(p); recordLinks(p);
+  // remember what it is fixed to, so it can be turned or mirrored later
+  const par = s.parent != null ? placed[s.parent] : null;
+  if (par) {
+    const l = links.find(([a, b]) => (a[0] === p.id && b[0] === par.id) || (b[0] === p.id && a[0] === par.id));
+    if (l) { const j = l[0][0] === par.id ? l[0][1] : l[1][1], w = worldConn(PART[par.key].conn[j], matrixOf(par)); p.att = { id: par.id, point: w.wa.clone().add(w.wb).multiplyScalar(0.5).toArray().map(r2), normal: w.dir.toArray().map(r6) }; }
+  }
+  if (forced) guide.helped.add(guide.k); else guide.helped.delete(guide.k);
+  cancelPlacing(false); refresh();
+  guide.k++; await showStep();
+  return true;
+}
+async function guideBack() {
+  if (!guide || guide.k === 0) return;
+  cancelPlacing(false);
+  const last = placed[placed.length - 1];
+  if (last) { placed = placed.filter((x) => x !== last); links = links.filter(([a, b]) => a[0] !== last.id && b[0] !== last.id); const o = objects.get(last.id); if (o) world.remove(o); objects.delete(last.id); nextId = last.id; }
+  guide.k--; guide.helped.delete(guide.k); refresh(); await showStep();
+}
+function finishModel() {
+  $("#g-body").hidden = true; $("#g-done").hidden = false; $("#g-bar").style.width = "100%";
+  $("#g-step").textContent = `${guide.m.name} · ${guide.steps.length} parts`;
+  const ports = Object.entries(guide.m.ports).map(([k, v]) => `${k} = ${v}`).join(", ");
+  $("#g-donetxt").innerHTML = `Ports: ${esc(ports)}.${guide.helped.size ? ` You had help with ${guide.helped.size} of ${guide.steps.length} steps.` : " You did every step yourself!"} Now build it for real with your SPIKE Prime set.`;
+  setHint(`Finished! Test it, change it${guide.m.extension ? " for the challenge" : ""}, or save it.`);
+  frameAll();
+}
+function exitGuide(keepExt) {
+  if (guide && guide.target) scene.remove(guide.target);
+  const m = guide && guide.m; guide = null; camTween = null;
+  $("#guide").hidden = true; cancelPlacing(false); renderBin(); setHint(defaultHint());
+  if (keepExt && m && m.extension) showExtension(m.extension);
+}
+async function showExtension(key) {
+  const x = (await libData()).extensions[key];
+  $("#ext-name").textContent = x.name; $("#ext-brief").textContent = x.brief;
+  $("#ext-rules").innerHTML = x.rules.map((r) => `<li>${esc(r)}</li>`).join("");
+  $("#ext-ideas").innerHTML = x.ideas.map((r) => `<li>${esc(r)}</li>`).join("");
+  $("#ext").hidden = false;
+}
+function checkSumo() {
+  const box = new THREE.Box3(); for (const o of objects.values()) box.union(solidBox(o));
+  const sz = box.getSize(new THREE.Vector3());
+  const dirOf = (key, local) => { const p = placed.find((q) => q.key === key); return p && new THREE.Vector3(...local).applyQuaternion(new THREE.Quaternion(...p.quat)); };
+  const col = dirOf("37308c01_0", [0, 0, 1]), dist = dirOf("37316c01_0", [0, 0, 1]);
+  const res = [
+    [sz.x <= 250 && sz.z <= 250, `Size ${Math.round(sz.x / 10)} × ${Math.round(sz.z / 10)} cm (25 × 25 cm or less)`],
+    [true, "Only parts from one SPIKE Prime set (the bin makes sure of this)"],
+    [!!col && col.y < -0.8, col ? (col.y < -0.8 ? "Colour sensor looks down" : "Colour sensor isn't looking down") : "No colour sensor yet"],
+    [!!dist && Math.abs(dist.y) < 0.35, dist ? (Math.abs(dist.y) < 0.35 ? "Distance sensor looks forward" : "Distance sensor isn't looking forward") : "No distance sensor yet"],
+    [groups().length === 1, groups().length === 1 ? "Everything is connected" : "Some parts are loose"],
+  ];
+  $("#ext-rules").innerHTML = res.map(([ok, t]) => `<li class="${ok ? "pass" : "fail"}">${ok ? "✓" : "✗"} ${esc(t)}</li>`).join("");
+  toast(res.every(([ok]) => ok) ? "Your sumobot follows every rule. Time to test it!" : "Not ready yet — see the list on the right.");
+}
+$("#models").addEventListener("click", openLibrary);
+$("#g-back").addEventListener("click", guideBack);
+$("#g-show").addEventListener("click", frameStep);
+$("#g-help").addEventListener("click", () => guidePlace(true));
+$("#g-exit").addEventListener("click", async () => { if (await ask("Stop building this model? The parts you've placed stay.")) exitGuide(false); });
+$("#g-modify").addEventListener("click", () => exitGuide(true));
+$("#g-save").addEventListener("click", () => $("#save").click());
+$("#g-test").addEventListener("click", () => { try { localStorage.setItem("spike-sim-robot-for-missions", JSON.stringify({ name: $("#robotname").value, placed, links })); } catch {} toast("Missions are the next part of the simulator. Your robot is saved and ready for them."); });
+$("#ext-check").addEventListener("click", checkSumo);
+
+// ---------------------------------------------------------------- design helpers (used to author the model library)
+function designPlace(key, pos = [0, 0, 0], quat = [0, 0, 0, 1]) {
+  const p = { id: nextId++, key, pos, quat, port: null, base: quat, idx: 0, att: null };
+  placed.push(p); return addObject(p).then(() => p.id);
+}
+// attach `key` by its connection gci to connection pci of placed part parentId; score(o) picks among every seating (lower is better)
+async function designAttach(key, parentId, pci, gci, score, port = null) {
+  const tp = placed.find((x) => x.id === parentId), T = worldConn(PART[tp.key].conn[pci], matrixOf(tp));
+  const gcis = gci < 0 ? PART[key].conn.map((c, i) => i).filter((i) => compatible(PART[key].conn[i], T)) : [gci];
+  const opts = [];
+  for (const gi of gcis) for (const flip of [false, true]) for (let spin = 0; spin < 4; spin++) for (const o of seatOptions(T, PART[key].conn[gi], new THREE.Quaternion(), spin, flip)) {
+    const M = new THREE.Matrix4().compose(o.t, o.q, I4);
+    opts.push({ q: o.q, t: o.t, M, mid: (i) => { const c = PART[key].conn[i]; return new THREE.Vector3(...c.a).add(new THREE.Vector3(...c.b)).multiplyScalar(0.5).applyMatrix4(M); }, axis: (i) => { const c = PART[key].conn[i]; return new THREE.Vector3(...c.b).sub(new THREE.Vector3(...c.a)).normalize().applyQuaternion(o.q); }, local: (v) => new THREE.Vector3(...v).applyMatrix4(M) });
+  }
+  if (!opts.length) throw new Error(`no seating for ${key} on #${parentId}`);
+  opts.forEach((o) => (o.s = score(o)));
+  opts.sort((a, b) => a.s - b.s);
+  const o = opts[0];
+  const p = { id: nextId++, key, pos: o.t.toArray().map(r2), quat: o.q.toArray().map(r6), port, base: o.q.toArray().map(r6), idx: 0,
+    att: { id: parentId, point: T.wa.clone().add(T.wb).multiplyScalar(0.5).toArray().map(r2), normal: T.dir.toArray().map(r6) } };
+  placed.push(p); await addObject(p);
+  for (const q of placed) recordLinks(q);
+  return p.id;
+}
+function designClashes() {
+  const out = [];
+  for (const a of placed) for (const b of placed) {
+    if (a.id >= b.id) continue;
+    const A = solidBox(objects.get(a.id)), B = solidBox(objects.get(b.id)); shrink(A); shrink(B);
+    if (A.intersectsBox(B) && !links.some(([x, y]) => (x[0] === a.id && y[0] === b.id) || (x[0] === b.id && y[0] === a.id))) out.push([a.id, b.id]);
+  }
+  return out;
+}
+const worldMid = (id, i) => { const p = placed.find((x) => x.id === id), c = PART[p.key].conn[i]; return new THREE.Vector3(...c.a).add(new THREE.Vector3(...c.b)).multiplyScalar(0.5).applyMatrix4(matrixOf(p)); };
+const boxOf = (id) => solidBox(objects.get(id));
+
 // test hooks (used by automated checks)
-window.__builder = { get placed() { return placed; }, get links() { return links; }, PART, startPlacing, placeGhost, updateGhost, groups, matrixOf, rotateSelected, cycleSelected, pickUp, mirrorSelected, liftRobot, putOnFloor, lift, select, get selected() { return selected; }, gizmo,
+window.__builder = { get placed() { return placed; }, get links() { return links; }, PART, startPlacing, placeGhost, updateGhost, groups, matrixOf, rotateSelected, cycleSelected, pickUp, mirrorSelected, startModel, get guide() { return guide; }, guideTargetScreen: () => { if (!guide || !guide.target) return null; const v = solidBox(guide.target).getCenter(new THREE.Vector3()).project(camera), rc = canvas.getBoundingClientRect(); return [rc.left + ((v.x + 1) / 2) * rc.width, rc.top + ((1 - v.y) / 2) * rc.height, guide.k, guide.steps.length, guide.steps[guide.k].key]; }, guidePlace, guideBack, checkSumo, exitGuide, designPlace, designAttach, designClashes, worldMid, boxOf, recordLinks, refresh, snapshot, restore, settleOnFloor, liftRobot, putOnFloor, lift, select, get selected() { return selected; }, gizmo,
   get press() { return press; },
   pickAt: (x, y) => { pointerToRay({ clientX: x, clientY: y }); const h = ray.intersectObjects([...objects.values()], true)[0]; return h ? h.object.userData.id : null; },
   setPointer: (x, y) => { lastPointer = { clientX: x, clientY: y }; updateGhost(); }, get ghost() { return ghost; }, camera, controls, frameAll, objects, V3: THREE.Vector3 };

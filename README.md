@@ -48,6 +48,19 @@ To rebuild the page bundles: `npx esbuild builder/src/builder.js --bundle --form
 - Two 1×1 round eye tiles use the closest eye print in LDraw; the tile shape is exact.
 - The rubber belt and flexible hose are shown in their resting shape.
 
+
+### Build along (model library)
+
+**Build a model** opens our own robot designs (all from one set 45678, all real connections, made in
+`tools/design/`): Driving Base, Line Follower (colour sensor), Wall Explorer (distance sensor),
+Bumper Bot (force sensor) and Sensor Rover (all three). Students follow step by step: the part to
+find glows blue in the bin, a blue outline shows where it goes and the camera turns to it; bringing
+the right part near the outline snaps it in, the wrong part or spot gets a hint. Back, Show me and
+Place it for me (counted) are there for help. When finished: Test it (missions stage), Change it,
+Save. "Change it" on the Driving Base or Rover opens the **Sumobot challenge** card with rules and a
+"Check my sumobot" button (25 × 25 cm, colour sensor down, distance sensor forward, all connected).
+Ball joints (caster ball in its socket) now snap as real connections.
+
 ## Credits and licences
 
 - **3D part models:** [LDraw.org Parts Library](https://www.ldraw.org), CC BY 2.0 / CC BY 4.0 (see each part's LDraw header). Mirror used: [gkjohnson/ldraw-parts-library](https://github.com/gkjohnson/ldraw-parts-library).
