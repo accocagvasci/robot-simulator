@@ -23,10 +23,34 @@
   .tabs{display:flex;border:1px solid #d9ac00;border-radius:9px;overflow:hidden}
   .tabs button{border:0;border-radius:0;min-height:34px;background:#fff7d1}
   .tabs button.on{background:#1d232b;color:#fff}
-  main{display:grid;grid-template-columns:minmax(330px,0.72fr) minmax(520px,1.45fr);min-height:0}
-  main.wide{grid-template-columns:0 1fr} main.wide #left{visibility:hidden}
+  main{display:grid;grid-template-columns:var(--lw,38%) 8px 1fr;min-height:0}
+  main.wide{grid-template-columns:0 0 1fr} main.wide #left,main.wide #split{visibility:hidden}
+  #split{cursor:col-resize;background:#e6e2d6;position:relative;touch-action:none}
+  #split:hover,#split.drag{background:#2d7dd2}
+  #split::after{content:"⋮";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#5f6977;font-weight:800}
+  #split:hover::after,#split.drag::after{color:#fff}
+  #helpbar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;align-items:center;padding:6px 10px;background:rgba(255,255,255,.97);border-top:1px solid var(--line);font-size:13px;z-index:5;min-height:40px}
+  #helpbar .chip{width:12px;height:12px;border-radius:3px;flex:none}
+  #helpbar span.t{flex:1}
+  #helpbar button{min-height:28px;padding:3px 9px;font-size:12.5px}
+  .grouplabel .blocklyFlyoutLabelText{fill:#3d4652!important;font-weight:500!important;font-size:12px!important}
+  .modal{position:fixed;inset:0;background:rgba(20,24,30,.45);display:grid;place-items:center;z-index:40}
+  .modal[hidden]{display:none}
+  .modal>div{background:#fff;border-radius:14px;max-width:900px;width:92vw;max-height:88vh;overflow:auto;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+  .modal h2{margin:0 0 4px;font-size:20px;display:flex;align-items:center;gap:8px}
+  .modal h2 .chip{width:16px;height:16px;border-radius:4px}
+  #exws{height:260px;border:1px solid var(--line);border-radius:10px;margin:10px 0}
+  #expy{background:#f6f7f9;border-radius:10px;padding:10px 12px;font:12.5px/1.5 Consolas,monospace;white-space:pre;overflow:auto;max-height:180px;margin:0}
+  .tip{background:#fff7d1;border-radius:8px;padding:6px 10px;font-size:13.5px;margin:6px 0}
+  .ggroup{border-left:6px solid;padding:6px 12px;margin:10px 0;background:#fafafa;border-radius:6px}
+  .ggroup h3{margin:0 0 2px;font-size:16px} .ggroup p{margin:0 0 6px;font-size:13.5px;color:#334}
+  .ggroup ul{margin:0;padding-left:0;list-style:none;font-size:13.5px}
+  .ggroup li{display:flex;gap:8px;align-items:baseline;padding:3px 0;border-top:1px solid #eee}
+  .ggroup li b{min-width:220px;font-weight:600}
+  .ggroup li span{flex:1;color:#334}
+  .ggroup li button{min-height:26px;padding:2px 8px;font-size:12px}
   #left{position:relative;min-height:0;border-right:1px solid var(--line)}
-  #blockly{position:absolute;inset:0}
+  #blockly{position:absolute;inset:0 0 40px 0}
   #pyview[hidden]{display:none}
   #pyview{position:absolute;inset:0;background:#fbfbf8;display:flex;flex-direction:column}
   #pyview .bar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13.5px;color:var(--muted)}
@@ -61,6 +85,7 @@
     <select id="robotsel" aria-label="Robot"></select>
     <button id="new">New</button><button id="open">Open…</button><button id="save">Save</button>
     <input id="file" type="file" accept=".json,application/json" hidden />
+    <button id="guidebtn" title="What each colour group and block is for">📘 Block guide</button>
     <div class="tabs"><button id="t-blocks" class="on">Word blocks</button><button id="t-py">Python</button></div>
     <span class="sp"></span>
     <button id="reset" title="Put the robot back at the start">↺ Reset</button>
@@ -70,11 +95,13 @@
   <main>
     <div id="left">
       <div id="blockly"></div>
+      <div id="helpbar"><span class="chip" id="hb-chip" style="background:#c8ced6"></span><span class="t" id="hb-text">Hover over a block to see what it does. Click a block, then <b>Example</b>, to see it used in a program.</span><button id="hb-ex" hidden>Example</button></div>
       <div id="pyview" hidden>
         <div class="bar"><span>Your blocks as <b>SPIKE Python</b> (the same program you could type into the SPIKE App).</span><span class="sp"></span><button id="copypy">Copy</button></div>
         <pre id="py"></pre>
       </div>
     </div>
+    <div id="split" title="Drag to make the blocks or the field bigger (double-click to reset)"></div>
     <div id="right">
       <div id="fieldwrap">
         <canvas id="field"></canvas>
@@ -89,6 +116,22 @@
   </main>
 </div>
 <div id="toast" hidden></div>
+<div class="modal" id="bhelp" hidden onclick="if(event.target===this)this.hidden=true"><div>
+  <h2><span class="chip" id="bh-chip"></span><span id="bh-title"></span></h2>
+  <div class="muted" id="bh-group" style="font-size:13px"></div>
+  <p id="bh-what" style="margin:8px 0 0;font-size:15px"></p>
+  <div class="tip" id="bh-tip" hidden></div>
+  <b style="font-size:14px">Example program</b>
+  <div id="exws"></div>
+  <details><summary style="cursor:pointer;font-size:13.5px">The same example in SPIKE Python</summary><pre id="expy"></pre></details>
+  <div class="row" style="display:flex;gap:8px;margin-top:12px"><button id="bh-add" style="background:var(--yel);border-color:#d9ac00">Add this example to my program</button><button onclick="this.closest('.modal').hidden=true">Close</button></div>
+</div></div>
+<div class="modal" id="guide" hidden onclick="if(event.target===this)this.hidden=true"><div>
+  <h2>📘 Block guide</h2>
+  <p class="muted" style="margin:0">Each colour is a group of blocks with one job. Click <b>Example</b> to see any block used in a small program.</p>
+  <div id="guidelist"></div>
+  <button onclick="this.closest('.modal').hidden=true">Close</button>
+</div></div>
 <div id="loading">Loading the test field…</div>
 <script type="module" src="code.bundle.js"></script>
 </body>

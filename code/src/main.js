@@ -3,7 +3,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import * as Blockly from "blockly";
-import { toolbox, toJS, toPython, robotPorts, COL } from "./blocks.js";
+import { toolbox, toJS, toPython, robotPorts, COL, BLOCKS } from "./blocks.js";
+import { HELP, GROUPS, exampleProgram } from "./help.js";
 import { Sim, makeApi, buildRobot, drawMat, OBSTACLES, FIELD, deviceOf, Stop } from "./sim.js";
 
 const $ = (s) => document.querySelector(s);
@@ -198,6 +199,88 @@ $("#t-py").onclick = () => { $("#pyview").hidden = false; $("#t-py").classList.a
 $("#copypy").onclick = async () => { try { await navigator.clipboard.writeText(toPython(ws, { pair: pairGuess() })); toast("Python copied."); } catch { toast("Select the code and copy it with Ctrl+C."); } };
 ws.addChangeListener((e) => { if (e.isUiEvent) return; try { localStorage.setItem("spike-sim-code", JSON.stringify(Blockly.serialization.workspaces.save(ws))); } catch {} updatePython(); });
 
+// ---------------------------------------------------------------- block help: help bar, right-click "What does this block do?", example pop-up, guide
+const DEF = Object.fromEntries(BLOCKS.map((d) => [d.type, d]));
+function blockTitle(type) {
+  const d = DEF[type]; if (!d) return type;
+  return d.message.replace(/%(\d)/g, (_, i) => {
+    const a = d.args[i - 1]; if (!a) return "";
+    if (a.type === "input_value") return a.check === "Boolean" ? "⟨ ⟩" : "( )";
+    if (a.type === "field_port") return "A";
+    if (a.type === "field_pair") return "A+B";
+    if (a.type === "field_dropdown") return a.options[0][0];
+    return "";
+  }).replace(/%%/g, "%").replace(/\s+/g, " ").trim();
+}
+let hbType = null;
+function showHelpBar(type) {
+  hbType = HELP[type] ? type : null;
+  if (!hbType) { $("#hb-chip").style.background = "#c8ced6"; $("#hb-text").innerHTML = "Hover over a block to see what it does. Click a block, then <b>Example</b>, to see it used in a program."; $("#hb-ex").hidden = true; return; }
+  $("#hb-chip").style.background = COL[DEF[type].cat]; $("#hb-text").textContent = HELP[type][0]; $("#hb-ex").hidden = false;
+}
+$("#hb-ex").onclick = () => hbType && openHelp(hbType);
+let exWs = null, exType = null;
+function openHelp(type) {
+  const d = DEF[type], h = HELP[type]; if (!d || !h) return;
+  exType = type;
+  $("#bh-chip").style.background = COL[d.cat]; $("#bh-title").textContent = blockTitle(type);
+  $("#bh-group").textContent = `${GROUPS[d.cat][0]} group — ${GROUPS[d.cat][1]}`;
+  $("#bh-what").textContent = h[0];
+  $("#bh-tip").hidden = !h[2]; $("#bh-tip").textContent = h[2] ? `Tip: ${h[2]}` : "";
+  $("#bhelp").hidden = false;
+  if (!exWs) exWs = Blockly.inject("exws", { media: (window.SPIKE_CODE_MEDIA || "./media/"), readOnly: true, renderer: "zelos", theme, scrollbars: true, zoom: { startScale: 0.8 }, sounds: false });
+  exWs.clear(); Blockly.serialization.workspaces.load(exampleProgram(type), exWs);
+  setTimeout(() => { Blockly.svgResize(exWs); exWs.zoomToFit(); if (exWs.getScale() > 0.9) exWs.setScale(0.9); exWs.scrollCenter(); }, 30);
+  $("#expy").textContent = toPython(exWs, { pair: pairGuess() });
+}
+$("#bh-add").onclick = () => {
+  if (!exType) return;
+  const prog = exampleProgram(exType).blocks.blocks[0];
+  const right = ws.getTopBlocks(false).reduce((m, b) => Math.max(m, b.getBoundingRectangle().right), 0);
+  prog.x = right + 40; prog.y = 20;
+  Blockly.serialization.blocks.append(prog, ws);
+  $("#bhelp").hidden = true; toast("Example added to the right of your blocks. If you already have a 'when program starts' stack, both run together — remove one if you only want the example.");
+};
+Blockly.ContextMenuRegistry.registry.register({
+  id: "spikeHelp", scopeType: Blockly.ContextMenuRegistry.ScopeType.BLOCK, weight: -10,
+  displayText: "What does this block do?",
+  preconditionFn: (scope) => (HELP[scope.block.type] ? "enabled" : "hidden"),
+  callback: (scope) => openHelp(scope.block.type),
+});
+ws.addChangeListener((e) => {
+  if (e.type === Blockly.Events.SELECTED) { const b = e.newElementId && ws.getBlockById(e.newElementId); showHelpBar(b ? b.type : null); }
+});
+// hovering a block in the flyout updates the help bar too
+document.querySelector("#blockly").addEventListener("pointerover", (e) => {
+  const g = e.target.closest && e.target.closest(".blocklyDraggable"); if (!g) return;
+  const id = g.getAttribute("data-id"); const fl = ws.getFlyout && ws.getFlyout();
+  const b = id && ((fl && fl.getWorkspace().getBlockById(id)) || ws.getBlockById(id));
+  if (b && HELP[b.type]) showHelpBar(b.type);
+});
+function buildGuide() {
+  const cats = ["motors", "movement", "light", "sound", "events", "control", "sensors", "operators", "variables"];
+  $("#guidelist").innerHTML = cats.map((c) => `<div class="ggroup" style="border-color:${COL[c]}"><h3 style="color:${c === "events" ? "#b88600" : COL[c]}">${GROUPS[c][0]}</h3><p>${GROUPS[c][1]}</p>
+    <ul>${BLOCKS.filter((d) => d.cat === c).map((d) => `<li><b>${blockTitle(d.type).replace(/</g, "&lt;")}</b><span>${(HELP[d.type] || [""])[0]}</span>${HELP[d.type] ? `<button data-help="${d.type}">Example</button>` : ""}</li>`).join("")}
+    ${c === "variables" ? `<li><b>make a variable</b><span>Click <i>Create variable…</i> in the Variables group, give it a name, then use 'set', 'change' and the round variable block.</span></li>` : ""}</ul></div>`).join("");
+}
+$("#guidebtn").onclick = () => { buildGuide(); $("#guide").hidden = false; };
+$("#guidelist").addEventListener("click", (e) => { const b = e.target.closest("[data-help]"); if (b) { $("#guide").hidden = true; openHelp(b.dataset.help); } });
+
+// ---------------------------------------------------------------- draggable divider between blocks and field
+(() => {
+  const main = document.querySelector("main"), split = $("#split");
+  const set = (px) => { const w = main.getBoundingClientRect().width; px = Math.max(260, Math.min(w - 340, px)); main.style.setProperty("--lw", `${px}px`); };
+  const saved = Number(localStorage.getItem("spike-sim-code-split")); if (saved) set(saved);
+  split.addEventListener("pointerdown", (e) => {
+    split.setPointerCapture(e.pointerId); split.classList.add("drag");
+    const move = (ev) => { set(ev.clientX - main.getBoundingClientRect().left); Blockly.svgResize(ws); };
+    const up = () => { split.classList.remove("drag"); split.removeEventListener("pointermove", move); split.removeEventListener("pointerup", up); localStorage.setItem("spike-sim-code-split", parseFloat(getComputedStyle(main).getPropertyValue("--lw")) || ""); Blockly.svgResize(ws); };
+    split.addEventListener("pointermove", move); split.addEventListener("pointerup", up);
+  });
+  split.addEventListener("dblclick", () => { main.style.removeProperty("--lw"); localStorage.removeItem("spike-sim-code-split"); Blockly.svgResize(ws); });
+  new ResizeObserver(() => Blockly.svgResize(ws)).observe($("#left"));
+})();
+
 // ---------------------------------------------------------------- run / stop
 let running = false, runId = 0;
 const ui = { warn: (m) => log(m), hub: renderHub, beep, stopped: (m) => stopProgram(m) };
@@ -252,4 +335,4 @@ try { const s = JSON.parse(localStorage.getItem("spike-sim-code") || "null"); if
 renderHub(); resize(); view("3d");
 $("#loading").remove();
 $("#tobuilder").href = window.SPIKE_BUILDER_URL || "../builder/index.html";
-window.__code = { ws, sim, Blockly, runProgram, stopProgram, toPython: () => toPython(ws, { pair: pairGuess() }), toJS: () => toJS(ws), loadProgram, chooseRobot, robotPorts, view };
+window.__code = { openHelp, showHelpBar, ws, sim, Blockly, runProgram, stopProgram, toPython: () => toPython(ws, { pair: pairGuess() }), toJS: () => toJS(ws), loadProgram, chooseRobot, robotPorts, view };

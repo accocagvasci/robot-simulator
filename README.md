@@ -96,6 +96,13 @@ robot; built-in models and saved robot files can be picked there too.
   distance sensor ray-casts at the walls/box, force sensor presses when its button touches. Hub: 5×5
   light matrix, centre light, beeps, timer, yaw. Bumping a wall stops the robot like a real one.
 - Save/Open programs as `.spikecode.json` (blocks + the Python + the ports used).
+- **Help for students**: each colour group opens with a line saying what it's for; hovering any block
+  (in the menu or the program) shows what it does in the help bar; right-click → "What does this block
+  do?" or the help bar's Example button opens a pop-up with the explanation, a tip, a small example
+  program (and its Python) and "Add this example to my program". **📘 Block guide** lists every group
+  and block with an Example button. All 65 blocks have an example (tested).
+- **Draggable divider** between the blocks and the field (remembered; double-click resets), plus
+  "Field only".
 
 Checked: "move forward 20 cm" on the Driving Base travels 200 mm straight; Line Follower finds the line
 and follows the whole loop (mean 2.6 cm from the line); Wall Explorer stops 9.5 cm from the box with

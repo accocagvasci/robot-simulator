@@ -3,6 +3,7 @@
 import * as Blockly from "blockly/core";
 import { javascriptGenerator as JS, Order } from "blockly/javascript";
 import { pythonGenerator as PY, Order as PO } from "blockly/python";
+import { HELP, GROUPS } from "./help.js";
 
 export const COL = {
   motors: "#0090f5", movement: "#ff4ccd", light: "#9966ff", sound: "#cf63cf", events: "#ffbf00",
@@ -125,6 +126,7 @@ for (const d of defs) {
       const json = { message0: d.message, args0: d.args, colour: COL[d.cat], inputsInline: true, tooltip: "" };
       if (d.output) json.output = d.output;
       else { if (!d.hat) json.previousStatement = null; if (!d.last) json.nextStatement = null; }
+      if (HELP[d.type]) json.tooltip = HELP[d.type][0] + "\n(Right-click → 'What does this block do?' for an example.)";
       this.jsonInit(json);
       if (d.hat) this.hat = "cap";
     },
@@ -138,14 +140,17 @@ function shadowFor(v) {
 }
 export function toolbox() {
   const cats = [["Motors", "motors"], ["Movement", "movement"], ["Light", "light"], ["Sound", "sound"], ["Events", "events"], ["Control", "control"], ["Sensors", "sensors"], ["Operators", "operators"]];
+  // a short "what this group is for" at the top of each group, wrapped to fit the flyout
+  const wrap = (t, n = 46) => { const out = []; let line = ""; for (const w of t.split(" ")) { if ((line + " " + w).trim().length > n) { out.push(line.trim()); line = w; } else line += " " + w; } if (line.trim()) out.push(line.trim()); return out; };
+  const labels = (key) => wrap(GROUPS[key][1]).map((text) => ({ kind: "label", text, "web-class": "grouplabel" }));
   const contents = cats.map(([name, key]) => ({
     kind: "category", name, colour: COL[key],
-    contents: defs.filter((d) => d.cat === key).map((d) => {
+    contents: [...labels(key), ...defs.filter((d) => d.cat === key).map((d) => {
       const inputs = {};
       for (const [k, v] of Object.entries(d.shadows || {})) inputs[k] = shadowFor(v);
       for (const a of d.args) if (a.type === "input_value" && !inputs[a.name] && a.check !== "Boolean") inputs[a.name] = shadowFor(0);
       return { kind: "block", type: d.type, inputs };
-    }),
+    })],
   }));
   contents.push({ kind: "category", name: "Variables", colour: COL.variables, custom: "VARIABLE" });
   return { kind: "categoryToolbox", contents };
