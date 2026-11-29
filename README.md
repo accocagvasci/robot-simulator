@@ -1,6 +1,6 @@
 # Robot Simulator for LEGO® Education SPIKE™ Prime (work in progress)
 
-> **Live site:** https://accocagvasci.github.io/spike-prime-simulator/ — or download
+> **Live site:** https://accocagvasci.github.io/robot-simulator/ — or download
 > `dist/Robot-Simulator.html` and open it by double-click (works offline).
 
 
