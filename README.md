@@ -23,8 +23,12 @@ Static site: no logins. Progress is saved as files that students upload to Compa
   - `models/<ldraw>_<colour>.json` — the part's 3D model (GLB, base64-encoded so any static host can serve it).
   - `src/gallery.js` — page source (bundled into `gallery.bundle.js` with esbuild + three.js).
 - `builder/` — the builder page (`builder/index.html`, loads `../parts/`).
-  - Parts bin with how many of each part are left in one set; parts snap at real connections (pin ↔ pin hole, axle ↔ axle hole or round hole, stud ↔ socket). <kbd>Tab</kbd> next connection, <kbd>R</kbd> turn, <kbd>F</kbd> flip, <kbd>S</kbd> slide, arrows turn before snapping.
-  - Records which connections are engaged (for the physics stage), assigns motors and sensors to ports A–F, warns about loose pieces, port clashes and overlaps, keeps the build on the floor.
+  - Parts bin with how many of each part are left in one set. Everything works with the mouse:
+    - pick a part, move it over the robot: orange dots show usable holes/pins/axles and it snaps to a real matching connection (pin ↔ pin hole, axle ↔ axle or round hole, stud ↔ socket); **scroll** for the other ways it fits (clean fits first); **click** to place; **right-click** cancels;
+    - a placed part shows three **rotation rings** — drag one to turn the part a quarter-turn at a time; it re-seats on the same connection;
+    - **scroll over** a selected part for other fits, **drag** it to move it, floating bar for Another way / Add another / Remove;
+    - Front / Side / Top / 3D view buttons. Keyboard shortcuts still work (arrows turn, Tab next way, Delete, Esc, Ctrl+Z/Y).
+  - Records which connections are engaged (for the physics stage), assigns motors and sensors to ports A–F, warns about loose pieces, port clashes and overlaps (cables and plugs ignored), keeps the build on the floor.
   - Save/Open a `.spikebuild.json` file, autosave in the browser, undo/redo.
   - `src/snap.js` — connection matching and seating maths; `src/builder.js` — the page (bundled into `builder.bundle.js`).
 - `data/` — the set inventory (`45678_bricklink.txt` from BrickLink, `45678.json` mapped to LDraw part numbers and colour codes).

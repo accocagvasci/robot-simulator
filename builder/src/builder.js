@@ -94,7 +94,7 @@ const remaining = (key) => PART[key].qty - used(key);
 
 async function addObject(p) {
   const obj = (await loadModel(p.key)).clone(true);
-  obj.userData.id = p.id;
+  obj.userData.id = p.id; obj.userData.dev = !!deviceOf(p.key);
   obj.position.set(...p.pos); obj.quaternion.set(...p.quat);
   obj.traverse((o) => { if (o.isMesh) o.userData.id = p.id; });
   world.add(obj); objects.set(p.id, obj);
@@ -147,169 +147,178 @@ async function pumpThumbs() {
   thumbBusy = false;
 }
 
-// ---------------------------------------------------------------- placing
+// ---------------------------------------------------------------- snapping search
 const ray = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
-let ghost = null; // { key, obj, baseQ, spin, flip, gIdx, slide, target, opts, valid }
-const ghostMat = (ok) => new THREE.MeshStandardMaterial({ color: ok ? "#2fbf71" : "#ff9f1c", transparent: true, opacity: 0.55, depthWrite: false });
-const connViz = new THREE.Group(); scene.add(connViz);
-
-async function startPlacing(key, keepQ) {
-  cancelPlacing(); select(null);
-  const obj = (await loadModel(key)).clone(true);
-  obj.traverse((o) => { if (o.isMesh) { o.material = ghostMat(true); o.castShadow = false; o.raycast = () => {}; } });
-  scene.add(obj);
-  ghost = { key, obj, baseQ: keepQ ? keepQ.clone() : new THREE.Quaternion(), spin: 0, flip: false, gIdx: 0, slide: 0, target: null, opts: [], valid: false };
-  setHint(`Placing: <b>${esc(PART[key].name)}</b>. Move over the robot to snap · click to place · <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> tilt the part first so it faces the way you want · <kbd>Tab</kbd> other hole · <kbd>R</kbd> turn · <kbd>F</kbd> flip · <kbd>S</kbd> slide · <kbd>Esc</kbd> cancel`);
-  canvas.classList.add("placing"); $("#placebar").hidden = false;
-  updateGhost();
-}
-function cancelPlacing() {
-  if (ghost) { scene.remove(ghost.obj); ghost = null; }
-  connViz.clear(); canvas.classList.remove("placing"); $("#placebar").hidden = true; setHint(defaultHint());
-}
+const I4 = new THREE.Vector3(1, 1, 1);
 let lastPointer = null;
 function pointerToRay(e) {
   const r = canvas.getBoundingClientRect();
   mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(mouse, camera);
 }
+// bounding box of the solid part, ignoring flexible cables (LDraw colour 511 = rubber cable)
+// For motors and sensors, also ignore the plug at the end of the cable (clear shell colour 47, gold contacts 334).
+function solidBox(obj) {
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3(), dev = obj.userData.dev;
+  obj.traverse((o) => { if (o.isMesh && o.name !== "c511" && !(dev && (o.name === "c47" || o.name === "c334"))) box.expandByObject(o); });
+  return box;
+}
+const localBoxes = new Map();
+async function localBox(key) {
+  if (!localBoxes.has(key)) { const o = (await loadModel(key)).clone(true); o.userData.dev = !!deviceOf(key); localBoxes.set(key, solidBox(o)); }
+  return localBoxes.get(key).clone();
+}
+function shrink(b) { const s = b.getSize(new THREE.Vector3()).multiplyScalar(0.18); b.min.add(s); b.max.sub(s); }
+
+/**
+ * Every way part `key` (oriented by baseQ) can attach at a hit on placed part hit.id.
+ * Holes/pins that already point along the target axis are used first, so the student's chosen direction is kept.
+ * Clean (non-overlapping) placements come first. skipId: a part to ignore (the one being moved/turned).
+ */
+function findPlacements(key, baseQ, hit, skipId, lbox) {
+  const tp = placed.find((x) => x.id === hit.id); if (!tp) return null;
+  const M = matrixOf(tp), gconns = PART[key].conn;
+  const point = new THREE.Vector3(...hit.point), normal = new THREE.Vector3(...hit.normal);
+  const others = [...objects.entries()].filter(([oid]) => oid !== skipId).map(([oid, o]) => { const b = solidBox(o); shrink(b); return { oid, b }; });
+  for (const near of nearestConns(PART[tp.key].conn, M, point)) {
+    const cands = gconns.map((c, i) => ({ c, i })).filter(({ c }) => compatible(c, near.w))
+      .map((o) => ({ ...o, align: Math.abs(new THREE.Vector3(...o.c.b).sub(new THREE.Vector3(...o.c.a)).normalize().applyQuaternion(baseQ).dot(near.w.dir)) }));
+    if (!cands.length) continue;
+    const best = Math.max(...cands.map((c) => c.align));
+    const pool = cands.filter((c) => c.align > best - 0.05);
+    const list = [];
+    for (const gc of pool) for (const flip of [false, true]) for (const o of seatOptions(near.w, gc.c, baseQ, 0, flip)) {
+      if (list.some((x) => x.t.distanceTo(o.t) < 0.05 && x.q.angleTo(o.q) < 0.01)) continue;
+      const m = new THREE.Matrix4().compose(o.t, o.q, I4);
+      const wb = lbox.clone().applyMatrix4(m), centre = wb.getCenter(new THREE.Vector3()); shrink(wb);
+      const clash = others.some(({ oid, b }) => oid !== hit.id && wb.intersectsBox(b) && !engagedPairs(gconns, m, PART[placed.find((x) => x.id === oid).key].conn, matrixOf(placed.find((x) => x.id === oid))).length);
+      list.push({ ...o, gc, flip, clash, out: centre.sub(point).dot(normal) });
+    }
+    if (!list.length) continue;
+    list.sort((a, b) => (a.clash - b.clash) || (b.out - a.out));
+    return { list, near, clean: list.filter((x) => !x.clash).length };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- placing (part follows the pointer)
+let ghost = null; // { key, obj, baseQ, idx, target, valid, lbox, moving }
+const ghostMat = () => new THREE.MeshStandardMaterial({ color: "#2fbf71", transparent: true, opacity: 0.55, depthWrite: false });
+const connViz = new THREE.Group(); scene.add(connViz);
+const dotGeo = new THREE.SphereGeometry(1.8, 10, 8), dotMat = new THREE.MeshBasicMaterial({ color: "#ff8a00", depthTest: false, transparent: true, opacity: 0.85 });
+
+async function startPlacing(key, keepQ, moving = null) {
+  cancelPlacing(); select(null);
+  const obj = (await loadModel(key)).clone(true);
+  obj.traverse((o) => { if (o.isMesh) { o.material = ghostMat(); o.castShadow = false; o.raycast = () => {}; } });
+  obj.userData.dev = !!deviceOf(key);
+  scene.add(obj);
+  ghost = { key, obj, baseQ: keepQ ? keepQ.clone() : new THREE.Quaternion(), idx: 0, target: null, valid: false, lbox: await localBox(key), moving };
+  setHint(`Placing <b>${esc(PART[key].name)}</b> · move over the robot until it turns <b style="color:#1f9d5c">green</b> · <b>scroll</b> for other ways it fits · <b>click</b> to place · <b>right-click</b> to cancel`);
+  canvas.classList.add("placing"); $("#placebar").hidden = false;
+  updateGhost();
+}
+function cancelPlacing(restoreMove = true) {
+  if (ghost) {
+    scene.remove(ghost.obj);
+    const m = ghost.moving; ghost = null;
+    if (m && restoreMove) undo(); // a part being moved goes back where it was
+  }
+  connViz.clear(); canvas.classList.remove("placing"); $("#placebar").hidden = true; setHint(defaultHint());
+}
+function showDots(p) {
+  // free-looking connection points on the hovered part that the held part could use
+  const M = matrixOf(p), gconns = PART[ghost.key].conn;
+  const pts = PART[p.key].conn.filter((c) => gconns.some((g) => compatible(g, c))).map((c) => new THREE.Vector3(...c.a).add(new THREE.Vector3(...c.b)).multiplyScalar(0.5).applyMatrix4(M));
+  if (!pts.length) return;
+  const inst = new THREE.InstancedMesh(dotGeo, dotMat, pts.length);
+  pts.forEach((v, i) => inst.setMatrixAt(i, new THREE.Matrix4().makeTranslation(v.x, v.y, v.z)));
+  inst.renderOrder = 15; inst.raycast = () => {};
+  connViz.add(inst);
+}
 function updateGhost() {
   if (!ghost || !lastPointer) return;
   pointerToRay(lastPointer);
+  const g = ghost;
   const hits = ray.intersectObjects([...objects.values()], true);
-  const g = ghost, gconns = PART[g.key].conn;
-  g.target = null; g.opts = []; g.valid = false;
-  connViz.clear();
+  g.target = null; g.valid = false; connViz.clear();
+  let status = "";
   if (hits.length) {
-    const h = hits[0], id = h.object.userData.id, p = placed.find((x) => x.id === id);
-    const M = matrixOf(p);
+    const h = hits[0], id = h.object.userData.id;
     const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
-    // Boxes of the placed parts, for a quick overlap test of each candidate placement.
-    const others = [...objects.entries()].map(([oid, o]) => { const b = solidBox(o); shrink(b); return { oid, b }; });
-    for (const near of nearestConns(PART[p.key].conn, M, h.point)) {
-      const cands = gconns.map((c, i) => ({ c, i })).filter(({ c }) => compatible(c, near.w))
-        .map((o) => ({ ...o, align: Math.abs(new THREE.Vector3(...o.c.b).sub(new THREE.Vector3(...o.c.a)).normalize().applyQuaternion(g.baseQ).dot(near.w.dir)) }));
-      if (!cands.length) continue;
-      // Respect the student's chosen direction: only the holes/pins that already point along the target axis,
-      // unless none do (then all of them).
-      const best = Math.max(...cands.map((c) => c.align));
-      const pool = cands.filter((c) => c.align > best - 0.05);
-      const local = localBox(g);
-      const placements = [];
-      for (const gc of pool) {
-        const opts = seatOptions(near.w, gc.c, g.baseQ, g.spin, g.flip);
-        for (const o of opts) {
-          const wb = local.clone().applyMatrix4(new THREE.Matrix4().compose(o.t, o.q, new THREE.Vector3(1, 1, 1)));
-          const centre = wb.getCenter(new THREE.Vector3());
-          shrink(wb);
-          const hit = others.find(({ oid, b }) => oid !== id && wb.intersectsBox(b) && !engagedPairs(gconns, new THREE.Matrix4().compose(o.t, o.q, new THREE.Vector3(1, 1, 1)), PART[placed.find((x) => x.id === oid).key].conn, matrixOf(placed.find((x) => x.id === oid))).length);
-          placements.push({ ...o, gc, clash: !!hit, out: centre.clone().sub(h.point).dot(normal) });
-        }
-      }
-      if (!placements.length) continue;
-      // clean placements first, then the ones that stick out away from the surface
-      placements.sort((a, b) => (a.clash - b.clash) || (b.out - a.out));
-      const n = placements.length, k = (((g.gIdx + g.slide) % n) + n) % n, o = placements[k];
+    const hit = { id, point: h.point.toArray(), normal: normal.toArray() };
+    showDots(placed.find((x) => x.id === id));
+    const res = findPlacements(g.key, g.baseQ, hit, null, g.lbox);
+    if (res) {
+      const n = res.list.length, k = ((g.idx % n) + n) % n, o = res.list[k];
       g.obj.quaternion.copy(o.q); g.obj.position.copy(o.t);
-      g.target = { id, conn: near.i, gconn: o.gc.i, k, n, clean: placements.filter((x) => !x.clash).length };
+      g.target = { ...hit, k, n, clean: res.clean, clash: o.clash };
       g.valid = true;
-      drawConn(near.w, "#e0245e");
-      break;
+      drawConn(res.near.w, "#e0245e");
+      status = `Fits · way ${k + 1} of ${n}${res.clean ? (o.clash ? " · this way overlaps another part" : "") : " · every way overlaps another part"} · scroll for more`;
+    } else {
+      g.obj.quaternion.copy(g.baseQ); g.obj.position.copy(h.point).addScaledVector(ray.ray.direction, -20);
+      status = "No matching hole, pin or axle here";
     }
-  }
-  if (!g.target && hits.length) {
-    // over the robot but no matching connection here: show where it is, but it can't be placed
-    g.obj.quaternion.copy(g.baseQ); g.obj.position.copy(hits[0].point).addScaledVector(ray.ray.direction, -20);
-    $("#snapinfo").textContent = "No matching hole, pin or axle here";
-    g.obj.traverse((o) => { if (o.isMesh) o.material.color.set("#ff9f1c"); });
-    return;
-  }
-  if (!g.target) {
-    // free placement on the floor (first part, or anywhere off the robot)
+  } else {
     const t = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
     if (t) {
-      const q = g.baseQ.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (g.spin * Math.PI) / 2));
-      g.obj.quaternion.copy(q); g.obj.position.set(0, 0, 0); g.obj.updateMatrixWorld(true);
+      g.obj.quaternion.copy(g.baseQ); g.obj.position.set(0, 0, 0);
       const box = solidBox(g.obj);
       g.obj.position.set(Math.round(t.x / 4) * 4, -box.min.y, Math.round(t.z / 4) * 4);
       g.valid = true;
+      status = placed.length ? "On the floor (not connected to your robot)" : "On the floor · click to put it down";
     }
   }
-  const ok = g.valid && !collides();
+  const ok = g.valid && !(g.target && g.target.clash);
   g.obj.traverse((o) => { if (o.isMesh) o.material.color.set(ok ? "#2fbf71" : "#ff9f1c"); });
-  $("#snapinfo").textContent = g.target ? `Snapped · option ${g.target.k + 1} of ${g.target.n}${g.target.clean ? ` (${g.target.clean} fit cleanly)` : " · all overlap something"}` : "On the floor";
+  $("#snapinfo").textContent = status;
 }
 function drawConn(w, colour) {
   const len = Math.max(w.len, 1);
   const m = new THREE.Mesh(new THREE.CylinderGeometry((w.r || 2.4) + 0.6, (w.r || 2.4) + 0.6, len, 24, 1, true), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.6, depthTest: false, side: THREE.DoubleSide }));
-  m.renderOrder = 20;
+  m.renderOrder = 20; m.raycast = () => {};
   m.position.copy(w.wa).add(w.wb).multiplyScalar(0.5);
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), w.dir);
   connViz.add(m);
 }
-// Rough clash test: shrunken bounding boxes of the new part vs parts it doesn't connect to.
-function collides() {
-  if (!ghost) return false;
-  ghost.obj.updateMatrixWorld(true);
-  const gb = solidBox(ghost.obj); shrink(gb);
-  for (const [id, obj] of objects) {
-    if (ghost.target && id === ghost.target.id) continue;
-    const b = solidBox(obj); shrink(b);
-    if (gb.intersectsBox(b)) {
-      // allow if the parts would actually be connected
-      const p = placed.find((x) => x.id === id);
-      const gm = new THREE.Matrix4().compose(ghost.obj.position, ghost.obj.quaternion, new THREE.Vector3(1, 1, 1));
-      if (!engagedPairs(PART[ghost.key].conn, gm, PART[p.key].conn, matrixOf(p)).length) return true;
-    }
-  }
-  return false;
-}
-// bounding box of the solid part, ignoring flexible cables (LDraw colour 511 = rubber cable)
-function solidBox(obj) {
-  obj.updateMatrixWorld(true);
-  const box = new THREE.Box3();
-  obj.traverse((o) => { if (o.isMesh && !/c511/.test(o.name + (o.parent ? o.parent.name : ""))) box.expandByObject(o); });
-  return box;
-}
-const localBoxes = new Map();
-function localBox(g) {
-  if (!localBoxes.has(g.key)) {
-    const q = g.obj.quaternion.clone(), pos = g.obj.position.clone();
-    g.obj.quaternion.identity(); g.obj.position.set(0, 0, 0);
-    localBoxes.set(g.key, solidBox(g.obj));
-    g.obj.quaternion.copy(q); g.obj.position.copy(pos); g.obj.updateMatrixWorld(true);
-  }
-  return localBoxes.get(g.key).clone();
-}
-function shrink(b) { const s = b.getSize(new THREE.Vector3()).multiplyScalar(0.18); b.min.add(s); b.max.sub(s); }
-
+const r2 = (v) => Math.round(v * 100) / 100, r6 = (v) => Math.round(v * 1e6) / 1e6;
+let clashWarned = false;
 async function placeGhost() {
-  if (!ghost || !ghost.valid) return;
-  if (collides() && !confirmClash()) return;
-  if (remaining(ghost.key) <= 0) { toast("None of that part left in the set."); return; }
-  pushUndo();
-  const p = { id: nextId++, key: ghost.key, pos: ghost.obj.position.toArray().map(r2), quat: ghost.obj.quaternion.toArray().map(r6), port: null };
+  if (!ghost || !ghost.valid) return false;
+  if (ghost.target && ghost.target.clash) {
+    if (!clashWarned) { clashWarned = true; toast("That way overlaps another part. Scroll for a way that fits, or click again to place it anyway."); return false; }
+  }
+  clashWarned = false;
+  if (!ghost.moving && remaining(ghost.key) <= 0) { toast("None of that part left in the set."); return false; }
+  if (!ghost.moving) pushUndo();
+  const g = ghost;
+  const p = { id: g.moving ? g.moving.id : nextId++, key: g.key, pos: g.obj.position.toArray().map(r2), quat: g.obj.quaternion.toArray().map(r6),
+    port: g.moving ? g.moving.port : null, base: g.baseQ.toArray().map(r6), idx: g.target ? g.target.k : 0,
+    att: g.target ? { id: g.target.id, point: g.target.point.map(r2), normal: g.target.normal.map(r6) } : null };
   const dev = deviceOf(p.key);
-  if (dev && dev !== "hub") { const free = PORTS.find((x) => !placed.some((q) => q.port === x)); p.port = free || null; }
+  if (!g.moving && dev && dev !== "hub") { const free = PORTS.find((x) => !placed.some((q) => q.port === x)); p.port = free || null; }
   placed.push(p);
   await addObject(p);
   recordLinks(p);
   settleOnFloor();
-  const key = ghost.key, q = ghost.obj.quaternion.clone();
+  cancelPlacing(false);
   refresh();
-  if (remaining(key) > 0) startPlacing(key, ghost ? ghost.baseQ : q); else cancelPlacing();
+  select(p.id);
+  return true;
 }
-let clashWarned = false;
-function confirmClash() { if (clashWarned) return true; clashWarned = true; toast("That part looks like it overlaps another part. Click again to place it anyway."); return false; }
-const r2 = (v) => Math.round(v * 100) / 100, r6 = (v) => Math.round(v * 1e6) / 1e6;
 // keep the whole build standing on the floor (parts can't go under it)
 function settleOnFloor() {
   if (!objects.size) return;
   let minY = Infinity;
   for (const o of objects.values()) minY = Math.min(minY, solidBox(o).min.y);
   if (Math.abs(minY) < 0.01) return;
-  for (const p of placed) { p.pos[1] = r2(p.pos[1] - minY); objects.get(p.id).position.y = p.pos[1]; }
+  for (const p of placed) {
+    p.pos[1] = r2(p.pos[1] - minY); objects.get(p.id).position.y = p.pos[1];
+    if (p.att) p.att.point[1] = r2(p.att.point[1] - minY);
+  }
 }
 function recordLinks(p) {
   links = links.filter(([a, b]) => a[0] !== p.id && b[0] !== p.id);
@@ -320,67 +329,209 @@ function recordLinks(p) {
   }
 }
 
-// ---------------------------------------------------------------- selecting
+// ---------------------------------------------------------------- turning and re-seating a placed part
+async function reseat(p, base, idx) {
+  // try to attach part p, oriented by `base`, at its stored attachment; returns true on success
+  const obj = objects.get(p.id), lbox = await localBox(p.key);
+  if (p.att && placed.some((x) => x.id === p.att.id)) {
+    const res = findPlacements(p.key, base, p.att, p.id, lbox);
+    if (!res) return false;
+    const n = res.list.length;
+    let k = ((idx % n) + n) % n;
+    if (res.list[k].clash && res.clean && idx === 0) k = 0; // list is sorted clean-first
+    const o = res.list[k];
+    p.quat = o.q.toArray().map(r6); p.pos = o.t.toArray().map(r2); p.base = base.toArray().map(r6); p.idx = k;
+    obj.quaternion.copy(o.q); obj.position.copy(o.t);
+    return { clash: o.clash, k, n };
+  }
+  // on the floor: turn about its own centre, then sit it on the floor
+  const c = solidBox(obj).getCenter(new THREE.Vector3());
+  obj.quaternion.copy(base); obj.position.set(0, 0, 0);
+  const b = solidBox(obj), lc = b.getCenter(new THREE.Vector3());
+  obj.position.set(c.x - lc.x, -b.min.y, c.z - lc.z);
+  p.quat = obj.quaternion.toArray().map(r6); p.pos = obj.position.toArray().map(r2); p.base = base.toArray().map(r6); p.idx = 0;
+  return { clash: false, k: 0, n: 1 };
+}
+let rotating = false; // true while a ring drag is in progress (so the drag makes a single undo step)
+async function rotateSelected(axis, steps) {
+  const p = placed.find((x) => x.id === selected); if (!p) return;
+  const before = snapshot();
+  if (!rotating) pushUndo(); // one undo step per ring drag
+  const base = new THREE.Quaternion().setFromAxisAngle(axis, (steps * Math.PI) / 2).multiply(new THREE.Quaternion(...(p.base || p.quat)));
+  const r = await reseat(p, base, 0);
+  if (!r) { await restore(before); if (!rotating) undoStack.pop(); select(p.id); toast("It can't turn that way and stay attached here."); return; }
+  recordLinks(p); settleOnFloor(); refresh(); select(p.id);
+  if (r.clash) toast("Turned, but it now overlaps another part. Scroll over it for another way, or turn it again.");
+}
+async function cycleSelected(dir) {
+  const p = placed.find((x) => x.id === selected); if (!p || !p.att) return;
+  pushUndo();
+  const r = await reseat(p, new THREE.Quaternion(...(p.base || p.quat)), (p.idx || 0) + dir);
+  if (!r) return;
+  recordLinks(p); settleOnFloor(); refresh(); select(p.id);
+  $("#selinfo").textContent += ` · way ${r.k + 1} of ${r.n}${r.clash ? " (overlaps)" : ""}`;
+}
+
+// ---------------------------------------------------------------- selection, rotation rings, action bar
 let selected = null;
-const selBox = new THREE.BoxHelper(new THREE.Object3D(), "#e0245e"); selBox.visible = false; scene.add(selBox);
+const selBox = new THREE.Box3Helper(new THREE.Box3(), 0xe0245e); selBox.visible = false; scene.add(selBox);
+const gizmo = new THREE.Group(); gizmo.visible = false; scene.add(gizmo);
+const RING_AXES = [["x", new THREE.Vector3(1, 0, 0), "#e5484d"], ["y", new THREE.Vector3(0, 1, 0), "#2fbf71"], ["z", new THREE.Vector3(0, 0, 1), "#2d7dd2"]];
+for (const [name, axis, colour] of RING_AXES) {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 10, 96), new THREE.MeshBasicMaterial({ color: colour, depthTest: false, transparent: true, opacity: 0.9 }));
+  const grab = new THREE.Mesh(new THREE.TorusGeometry(1, 0.12, 8, 48), new THREE.MeshBasicMaterial({ visible: false }));
+  for (const m of [ring, grab]) { m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis); m.renderOrder = 30; m.userData.ring = name; }
+  ring.userData.axis = grab.userData.axis = axis;
+  gizmo.add(ring, grab);
+}
+function placeGizmo() {
+  if (selected == null || !objects.has(selected) || ghost) { gizmo.visible = false; $("#selbar").hidden = true; return; }
+  const b = solidBox(objects.get(selected)), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+  selBox.box.copy(b);
+  const r = Math.max(s.x, s.y, s.z) * 0.62 + 10;
+  gizmo.position.copy(c); gizmo.scale.setScalar(r); gizmo.visible = true;
+  // floating action bar above the part
+  const top = c.clone(); top.y = b.max.y + r * 0.25; top.project(camera);
+  const rc = canvas.getBoundingClientRect(), bar = $("#selbar");
+  bar.hidden = false;
+  bar.style.left = `${Math.min(Math.max(((top.x + 1) / 2) * rc.width, 120), rc.width - 120)}px`;
+  bar.style.top = `${Math.min(Math.max(((1 - top.y) / 2) * rc.height - 52, 8), rc.height - 60)}px`;
+}
 function select(id) {
   selected = id;
-  if (id == null) { selBox.visible = false; $("#sel").hidden = true; return; }
-  const obj = objects.get(id); selBox.setFromObject(obj); selBox.visible = true;
+  if (id == null || !objects.has(id)) { selected = null; selBox.visible = false; $("#sel").hidden = true; return; }
+  selBox.box.copy(solidBox(objects.get(id))); selBox.visible = true;
   const p = placed.find((x) => x.id === id), info = PART[p.key];
   const n = links.filter(([a, b]) => a[0] === id || b[0] === id).length;
   $("#sel").hidden = false;
   $("#selname").textContent = info.name;
-  $("#selinfo").textContent = `${info.colour} · ${n} connection${n === 1 ? "" : "s"} · BrickLink ${info.bricklink}`;
+  $("#selinfo").textContent = `${info.colour} · ${n} connection${n === 1 ? "" : "s"}`;
+  if (!ghost) setHint("Drag a coloured <b>ring</b> to turn it · <b>scroll</b> over it for other ways it fits · <b>drag the part</b> to move it · right-click to deselect");
 }
-$("#del").addEventListener("click", () => removePart(selected));
-$("#move").addEventListener("click", () => { if (selected == null) return; const p = placed.find((x) => x.id === selected); const q = new THREE.Quaternion(...p.quat); removePart(selected); startPlacing(p.key, q); });
-$("#dup").addEventListener("click", () => { if (selected == null) return; const p = placed.find((x) => x.id === selected); if (remaining(p.key) > 0) startPlacing(p.key, new THREE.Quaternion(...p.quat)); else toast("None of that part left in the set."); });
 function removePart(id) {
   if (id == null) return;
   pushUndo();
   placed = placed.filter((p) => p.id !== id);
   links = links.filter(([a, b]) => a[0] !== id && b[0] !== id);
+  for (const p of placed) if (p.att && p.att.id === id) p.att = null;
   const obj = objects.get(id); if (obj) world.remove(obj); objects.delete(id);
   select(null); refresh();
 }
+async function pickUp(id) {
+  // drag-to-move: take the part off and carry it
+  const p = placed.find((x) => x.id === id); if (!p) return;
+  pushUndo();
+  placed = placed.filter((x) => x.id !== id);
+  links = links.filter(([a, b]) => a[0] !== id && b[0] !== id);
+  const obj = objects.get(id); if (obj) world.remove(obj); objects.delete(id);
+  select(null); refresh();
+  await startPlacing(p.key, new THREE.Quaternion(...(p.base || p.quat)), { id: p.id, port: p.port });
+}
+const addAnother = () => { const p = placed.find((x) => x.id === selected); if (!p) return; if (remaining(p.key) > 0) startPlacing(p.key, new THREE.Quaternion(...(p.base || p.quat))); else toast("None of that part left in the set."); };
+for (const [sel, fn] of [["#del", () => removePart(selected)], ["#sb-del", () => removePart(selected)], ["#dup", addAnother], ["#sb-dup", addAnother],
+  ["#move", () => selected != null && pickUp(selected)], ["#sb-next", () => cycleSelected(1)]])
+  $(sel).addEventListener("click", fn);
 
-// ---------------------------------------------------------------- pointer + keys
-let down = null;
-canvas.addEventListener("pointermove", (e) => { lastPointer = e; if (ghost) updateGhost(); });
-canvas.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY, e.button]; });
-canvas.addEventListener("pointerup", (e) => {
-  if (!down || down[2] !== 0 || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+// ---------------------------------------------------------------- mouse
+let press = null; // { x, y, button, kind: 'ring'|'part'|'empty', ... }
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+canvas.addEventListener("pointerdown", (e) => {
   lastPointer = e;
-  if (ghost) { updateGhost(); placeGhost(); return; }
+  press = { x: e.clientX, y: e.clientY, button: e.button, kind: "empty", moved: false };
+  if (e.button !== 0 || ghost) return;
+  pointerToRay(e);
+  const partHit = ray.intersectObjects([...objects.values()], true)[0];
+  if (gizmo.visible) {
+    const ringHits = ray.intersectObjects(gizmo.children, false).filter((h) => h.object.userData.ring);
+    const onPart = partHit && partHit.object.userData.id === selected;
+    // the thin visible ring always wins; the wider invisible grab zone only when the part isn't under the pointer
+    const rh = ringHits.find((h) => h.object.material.visible) || (!onPart && ringHits[0]);
+    if (rh) {
+      const c = gizmo.position.clone().project(camera), rc = canvas.getBoundingClientRect();
+      press.kind = "ring"; press.axis = rh.object.userData.axis.clone();
+      press.cx = rc.left + ((c.x + 1) / 2) * rc.width; press.cy = rc.top + ((1 - c.y) / 2) * rc.height;
+      press.last = Math.atan2(e.clientY - press.cy, e.clientX - press.cx); press.acc = 0;
+      // turning direction as seen on screen depends on whether the axis points at the camera
+      press.sign = press.axis.dot(camera.position.clone().sub(gizmo.position)) > 0 ? -1 : 1;
+      controls.enabled = false; canvas.setPointerCapture(e.pointerId);
+      pushUndo(); rotating = true;
+      return;
+    }
+  }
+  if (partHit && partHit.object.userData.id === selected) { press.kind = "part"; press.id = selected; controls.enabled = false; }
+}, { capture: true });
+canvas.addEventListener("pointermove", async (e) => {
+  lastPointer = e;
+  if (ghost) { updateGhost(); return; }
+  if (!press) return;
+  if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) press.moved = true;
+  if (press.kind === "ring") {
+    const a = Math.atan2(e.clientY - press.cy, e.clientX - press.cx);
+    let d = a - press.last; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
+    press.last = a; press.acc += d;
+    if (Math.abs(press.acc) >= Math.PI / 4 && !press.busy) {
+      const steps = Math.sign(press.acc); press.acc -= steps * (Math.PI / 2);
+      press.busy = true; await rotateSelected(press.axis, steps * press.sign); press.busy = false;
+    }
+  } else if (press.kind === "part" && press.moved && !press.carrying) {
+    press.carrying = true; await pickUp(press.id); updateGhost();
+  }
+});
+canvas.addEventListener("pointerup", async (e) => {
+  const pr = press; press = null; controls.enabled = true; rotating = false;
+  if (!pr) return;
+  lastPointer = e;
+  const click = !pr.moved && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) <= 6;
+  if (pr.button === 2) { if (click) { if (ghost) cancelPlacing(); else { select(null); setHint(defaultHint()); } } return; }
+  if (pr.button !== 0) return;
+  if (pr.carrying) { updateGhost(); if (!(await placeGhost())) { /* keep carrying until a click places it */ } return; }
+  if (!click || pr.kind === "ring") return;
+  if (ghost) { updateGhost(); await placeGhost(); return; }
   pointerToRay(e);
   const h = ray.intersectObjects([...objects.values()], true)[0];
   select(h ? h.object.userData.id : null);
+  if (!h) setHint(defaultHint());
 });
+canvas.addEventListener("wheel", (e) => {
+  const step = e.deltaY > 0 ? 1 : -1;
+  if (ghost && ghost.target) { e.preventDefault(); e.stopImmediatePropagation(); ghost.idx += step; clashWarned = false; updateGhost(); return; }
+  if (selected != null && !ghost) {
+    pointerToRay(e);
+    const h = ray.intersectObjects([...objects.values()], true)[0];
+    if (h && h.object.userData.id === selected) { e.preventDefault(); e.stopImmediatePropagation(); cycleSelected(step); }
+  }
+}, { capture: true, passive: false });
+
+// keyboard shortcuts (optional)
 addEventListener("keydown", (e) => {
   if (e.target.closest("input,select,textarea")) return;
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); redo(); return; }
+  const axis = { arrowleft: [0, 1, 0, 1], arrowright: [0, 1, 0, -1], arrowup: [1, 0, 0, 1], arrowdown: [1, 0, 0, -1] }[k];
   if (ghost) {
-    const axis = { arrowleft: [0, 1, 0, 1], arrowright: [0, 1, 0, -1], arrowup: [1, 0, 0, 1], arrowdown: [1, 0, 0, -1] }[k];
-    if (k === "tab") { e.preventDefault(); ghost.gIdx++; ghost.slide = 0; }
-    else if (k === "r") ghost.spin = (ghost.spin + 1) % 4;
-    else if (k === "f") ghost.flip = !ghost.flip;
-    else if (k === "s") ghost.slide++;
+    if (k === "tab" || k === "s") { e.preventDefault(); ghost.idx++; }
     else if (k === "escape") { cancelPlacing(); return; }
-    else if (axis) { e.preventDefault(); ghost.gIdx = 0; ghost.slide = 0; ghost.baseQ.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(axis[0], axis[1], axis[2]), (axis[3] * Math.PI) / 2)); }
+    else if (axis) { e.preventDefault(); ghost.idx = 0; ghost.baseQ.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(axis[0], axis[1], axis[2]), (axis[3] * Math.PI) / 2)); }
     else return;
-    clashWarned = false;
-    updateGhost();
-    return;
+    clashWarned = false; updateGhost(); return;
   }
+  if (selected != null && axis) { e.preventDefault(); rotateSelected(new THREE.Vector3(axis[0], axis[1], axis[2]), axis[3]); return; }
+  if (selected != null && (k === "tab" || k === "s")) { e.preventDefault(); cycleSelected(1); return; }
   if ((k === "delete" || k === "backspace") && selected != null) removePart(selected);
   if (k === "escape") select(null);
 });
-const rot = (ax, sign) => ghost && ghost.baseQ.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...ax), (sign * Math.PI) / 2));
-for (const [id, fn] of Object.entries({ "#bt-tilt": () => rot([1, 0, 0], 1), "#bt-tilt2": () => rot([0, 0, 1], 1), "#bt-spin": () => rot([0, 1, 0], 1), "#bt-turn": () => ghost && (ghost.spin = (ghost.spin + 1) % 4), "#bt-flip": () => ghost && (ghost.flip = !ghost.flip), "#bt-conn": () => ghost && (ghost.gIdx++, (ghost.slide = 0)), "#bt-slide": () => ghost && ghost.slide++, "#bt-cancel": cancelPlacing }))
-  $(id).addEventListener("click", () => { fn(); if (ghost) { ghost.gIdx = 0; ghost.slide = 0; } clashWarned = false; updateGhost(); });
+$("#bt-next").addEventListener("click", () => { if (ghost) { ghost.idx++; clashWarned = false; updateGhost(); } });
+$("#bt-cancel").addEventListener("click", () => cancelPlacing());
+
+// view buttons
+const VIEWS = { front: [0, 0.35, 1], side: [1, 0.35, 0], top: [0.001, 1, 0.001], iso: [1, 0.8, 1.2] };
+for (const [name, dir] of Object.entries(VIEWS)) $(`#v-${name}`).addEventListener("click", () => {
+  const box = new THREE.Box3(); for (const o of objects.values()) box.expandByObject(o);
+  const c = box.isEmpty() ? new THREE.Vector3(0, 20, 0) : box.getCenter(new THREE.Vector3());
+  const r = box.isEmpty() ? 120 : Math.max(box.getSize(new THREE.Vector3()).length() / 2, 60);
+  controls.target.copy(c); camera.position.copy(c).add(new THREE.Vector3(...dir).normalize().multiplyScalar(r * 3));
+});
 
 // ---------------------------------------------------------------- undo, files
 async function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); await restore(undoStack.pop()); }
@@ -459,7 +610,7 @@ $("#check").addEventListener("click", () => {
 // ---------------------------------------------------------------- misc UI
 function refresh() { renderBin(); renderPorts(); $("#count").textContent = `${placed.length} part${placed.length === 1 ? "" : "s"} used`; $("#report").innerHTML = ""; autosave(); if (selected != null && objects.has(selected)) select(selected); }
 function setHint(h) { $("#hint").innerHTML = h; }
-const defaultHint = () => placed.length ? "Pick a part from the bin · click a part on the robot to select it · drag to turn the view, right-drag to move it" : "Start with the <b>hub</b>: pick it from the bin, then click on the floor.";
+const defaultHint = () => placed.length ? "Pick a part from the bin · click a part on your robot to select it · drag empty space to turn the view · scroll to zoom" : "Start with the <b>hub</b>: pick it from the bin, then click on the floor.";
 let toastT; function toast(m) { const t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3500); }
 function ask(q) { return new Promise((res) => { const d = $("#ask"); $("#askq").textContent = q; d.hidden = false; $("#ask-yes").onclick = () => { d.hidden = true; res(true); }; $("#ask-no").onclick = () => { d.hidden = true; res(false); }; }); }
 function frameAll() {
@@ -472,7 +623,7 @@ $("#frame").addEventListener("click", frameAll);
 $("#helpbtn").addEventListener("click", () => ($("#help").hidden = !$("#help").hidden));
 $("#expansion").addEventListener("change", (e) => { e.target.checked = false; toast("The Expansion Set will be added in a later version."); });
 
-(function loop() { controls.update(); selBox.visible && selected != null && selBox.setFromObject(objects.get(selected)); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+(function loop() { controls.update();  placeGizmo(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 
 // restore autosave
 try {
@@ -483,5 +634,7 @@ refresh(); setHint(defaultHint());
 $("#loading").remove();
 
 // test hooks (used by automated checks)
-window.__builder = { get placed() { return placed; }, get links() { return links; }, PART, startPlacing, placeGhost, updateGhost, groups, matrixOf,
+window.__builder = { get placed() { return placed; }, get links() { return links; }, PART, startPlacing, placeGhost, updateGhost, groups, matrixOf, rotateSelected, cycleSelected, pickUp, select, get selected() { return selected; }, gizmo,
+  get press() { return press; },
+  pickAt: (x, y) => { pointerToRay({ clientX: x, clientY: y }); const h = ray.intersectObjects([...objects.values()], true)[0]; return h ? h.object.userData.id : null; },
   setPointer: (x, y) => { lastPointer = { clientX: x, clientY: y }; updateGhost(); }, get ghost() { return ghost; }, camera, controls, frameAll, objects, V3: THREE.Vector3 };
