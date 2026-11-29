@@ -1,4 +1,4 @@
-"""Build dist/Robot-Simulator.html: the builder and the coding page in ONE file that opens by
+"""Build dist/Robot-Simulator.html: the builder, the coding page and the mission fields in ONE file that opens by
 double-click (no web server, works offline). Every part model, the robot models, the thumbnails and the
 block-editor images are packed inside; the pages read them through a small fetch() shim.
 
@@ -20,6 +20,9 @@ for m in idx["models"]:
     files[m["steps"]] = (root / "robots" / m["steps"]).read_text(encoding="utf-8")
     m["thumb"] = "data:image/jpeg;base64," + base64.b64encode((root / "robots" / m["thumb"]).read_bytes()).decode()
 files["index.json"] = json.dumps(idx)
+# mission fields (missions/*.json, made by tools/arenas/build_arenas.py)
+for m in sorted((root / "missions").glob("*.json")):
+    files[f"spike-missions/{m.name}"] = m.read_text(encoding="utf-8")
 
 mime = {".png": "image/png", ".svg": "image/svg+xml", ".gif": "image/gif"}
 media = {p.name: f"data:{mime[p.suffix]};base64," + base64.b64encode(p.read_bytes()).decode()
@@ -27,7 +30,7 @@ media = {p.name: f"data:{mime[p.suffix]};base64," + base64.b64encode(p.read_byte
 
 SHIM = """<!--SPIKE_ROBOT-->
 <script>
-window.SPIKE_PARTS_URL = "spike-parts/"; window.SPIKE_ROBOTS_URL = ""; window.SPIKE_CODE_MEDIA = "media/";
+window.SPIKE_PARTS_URL = "spike-parts/"; window.SPIKE_ROBOTS_URL = ""; window.SPIKE_MISSIONS_URL = "spike-missions/"; window.SPIKE_CODE_MEDIA = "media/";
 window.SPIKE_GO = function (p, r, o) { parent.SPIKE_GO(p, r, o); };
 window.SPIKE_AUTHOR = parent.SPIKE_AUTHOR || "";
 (function () {
