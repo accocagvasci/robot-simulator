@@ -42,15 +42,30 @@ for (const o of OBSTACLES) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h, o.d), new THREE.MeshStandardMaterial({ color: o.wall ? "#c8ced6" : o.colour, roughness: 0.8 }));
   m.position.set(o.x + o.w / 2, o.h / 2, o.z + o.d / 2); m.castShadow = m.receiveShadow = true; scene.add(m);
 }
-function resize() { const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+let follow = false, viewKind = "3d", userMoved = false;
+controls.addEventListener("start", () => { userMoved = true; });
+function resize() { const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); if (!userMoved && viewKind !== "follow") view(viewKind); }
 new ResizeObserver(resize).observe(canvas.parentElement);
-let follow = false;
+// put the camera just far enough back that the whole mat (and its walls) fills the view
+function fitField(dir) {
+  const c = new THREE.Vector3(FIELD.w / 2, 0, FIELD.d / 2), d = dir.clone().normalize();
+  const corners = []; for (const x of [-30, FIELD.w + 30]) for (const z of [-30, FIELD.d + 30]) for (const y of [0, 70]) corners.push(new THREE.Vector3(x, y, z));
+  controls.target.copy(c);
+  let lo = 300, hi = 20000;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2; camera.position.copy(c).addScaledVector(d, mid); camera.lookAt(c); camera.updateMatrixWorld(true);
+    const ok = corners.every((p) => { const v = p.clone().project(camera); return Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.94 && v.z < 1; });
+    if (ok) hi = mid; else lo = mid;
+  }
+  camera.position.copy(c).addScaledVector(d, hi);
+}
 function view(kind) {
-  follow = kind === "follow";
-  if (kind === "top") { controls.target.set(FIELD.w / 2, 0, FIELD.d / 2); camera.position.set(FIELD.w / 2, 2300, FIELD.d / 2 + 1); }
-  if (kind === "3d") { controls.target.set(FIELD.w / 2, 0, FIELD.d / 2); camera.position.set(FIELD.w / 2, 1500, FIELD.d + 1300); }
+  follow = kind === "follow"; viewKind = kind; if (kind !== "follow") userMoved = false;
+  if (kind === "top") fitField(new THREE.Vector3(0, 1, 0.0001));
+  if (kind === "3d") fitField(new THREE.Vector3(0, 1.15, 1));
   if (kind === "follow" && sim.robot) { const g = sim.robot.group.position; controls.target.copy(g); camera.position.set(g.x - 400, 420, g.z + 500); }
 }
+$("#v-wide").onclick = () => { const w = document.querySelector("main").classList.toggle("wide"); $("#v-wide").textContent = w ? "⇆ Show blocks" : "⇆ Field only"; setTimeout(() => { resize(); Blockly.svgResize(ws); }, 30); };
 $("#v-top").onclick = () => view("top"); $("#v-3d").onclick = () => view("3d"); $("#v-follow").onclick = () => view("follow");
 
 // ---------------------------------------------------------------- simulation + robot
@@ -234,7 +249,7 @@ const saved = wantMine ? "mine" : localStorage.getItem("spike-sim-code-robot");
 const mine = await fillRobotMenu(saved);
 await chooseRobot($("#robotsel").value);
 try { const s = JSON.parse(localStorage.getItem("spike-sim-code") || "null"); if (s && s.blocks && s.blocks.blocks && s.blocks.blocks.length) loadProgram(s); else loadProgram(defaultProgram()); } catch { loadProgram(defaultProgram()); }
-view("3d"); renderHub(); resize();
+renderHub(); resize(); view("3d");
 $("#loading").remove();
 $("#tobuilder").href = window.SPIKE_BUILDER_URL || "../builder/index.html";
 window.__code = { ws, sim, Blockly, runProgram, stopProgram, toPython: () => toPython(ws, { pair: pairGuess() }), toJS: () => toJS(ws), loadProgram, chooseRobot, robotPorts, view };

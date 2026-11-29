@@ -23,7 +23,8 @@
   .tabs{display:flex;border:1px solid #d9ac00;border-radius:9px;overflow:hidden}
   .tabs button{border:0;border-radius:0;min-height:34px;background:#fff7d1}
   .tabs button.on{background:#1d232b;color:#fff}
-  main{display:grid;grid-template-columns:minmax(420px,1.15fr) minmax(380px,1fr);min-height:0}
+  main{display:grid;grid-template-columns:minmax(330px,0.72fr) minmax(520px,1.45fr);min-height:0}
+  main.wide{grid-template-columns:0 1fr} main.wide #left{visibility:hidden}
   #left{position:relative;min-height:0;border-right:1px solid var(--line)}
   #blockly{position:absolute;inset:0}
   #pyview[hidden]{display:none}
@@ -38,12 +39,13 @@
   #views button{min-height:30px;padding:4px 9px;font-size:13px;background:rgba(255,255,255,.92)}
   #status{position:absolute;left:8px;top:8px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:9px;padding:5px 10px;font-size:13px;font-weight:600}
   #status.run{background:#1f9d5c;color:#fff;border-color:#1f9d5c}
-  #hubpanel{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:10px 12px;border-top:1px solid var(--line);background:#fff;max-height:36vh;overflow:auto}
-  #matrix{display:grid;grid-template-columns:repeat(5,16px);gap:3px;padding:8px;background:#1d232b;border-radius:10px;align-self:start}
-  #matrix i{width:16px;height:16px;border-radius:3px;background:#39414b}
-  #centre{width:22px;height:22px;border-radius:50%;margin:8px auto 0;border:3px solid #1d232b}
-  #readings{width:100%;border-collapse:collapse;font-size:13.5px}
-  #readings td{padding:3px 6px;border-bottom:1px solid #eef0f3}
+  #hubpanel{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:6px 10px;border-top:1px solid var(--line);background:#fff;max-height:118px;overflow:auto}
+  #matrix{display:grid;grid-template-columns:repeat(5,11px);gap:2px;padding:6px;background:#1d232b;border-radius:8px;align-self:start}
+  #matrix i{width:11px;height:11px;border-radius:2px;background:#39414b}
+  #centre{width:14px;height:14px;border-radius:50%;margin:4px auto 0;border:2px solid #1d232b}
+  #hubpanel>div:first-child{display:flex;gap:6px;align-items:center}
+  #readings{width:100%;border-collapse:collapse;font-size:12.5px}
+  #readings td{padding:1px 6px;border-bottom:1px solid #eef0f3}
   #readings td:first-child{font-weight:800;width:26px;text-align:center}
   #log{font-size:13px;color:#b0451b;margin:6px 0 0;min-height:18px}
   .muted{color:var(--muted)}
@@ -77,7 +79,7 @@
       <div id="fieldwrap">
         <canvas id="field"></canvas>
         <div id="status">Ready</div>
-        <div id="views"><button id="v-top">Top</button><button id="v-3d">3D</button><button id="v-follow">Follow</button></div>
+        <div id="views"><button id="v-top">Top</button><button id="v-3d">3D</button><button id="v-follow">Follow</button><button id="v-wide" title="Hide the blocks to see the field bigger">⇆ Field only</button></div>
       </div>
       <div id="hubpanel">
         <div><div id="matrix"></div><div id="centre" title="Center Button light"></div></div>
